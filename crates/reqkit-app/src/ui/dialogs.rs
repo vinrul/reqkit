@@ -82,6 +82,31 @@ impl App {
                                 self.open_runner();
                             }
                         } else {
+                            if let Some((pos, total)) = self.lib.request_position(&self.item_id)
+                                && total > 1
+                            {
+                                let id = self.item_id.clone();
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .add_enabled(
+                                            pos > 0,
+                                            Button::new("↑ Naikkan").min_size(vec2(206., 44.)),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.reorder_request(&id, true);
+                                    }
+                                    if ui
+                                        .add_enabled(
+                                            pos + 1 < total,
+                                            Button::new("↓ Turunkan").min_size(vec2(206., 44.)),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.reorder_request(&id, false);
+                                    }
+                                });
+                            }
                             if ui
                                 .add_sized([420., 44.], Button::new("Pindahkan ke…"))
                                 .clicked()
@@ -275,6 +300,12 @@ impl App {
                                 Ok(()) => {
                                     d.req.collection_id = self.target.clone();
                                     d.req.group_id = self.ws.group.clone();
+                                    if let Some(saved) =
+                                        self.lib.requests.iter().find(|r| r.id == d.req.id)
+                                    {
+                                        d.req.name = saved.name.clone();
+                                        d.req.sort_order = saved.sort_order;
+                                    }
                                     if let Some(id) = &self.ws.group {
                                         self.ws.folded.remove(id);
                                     }

@@ -9,14 +9,35 @@ impl App {
     }
 
     pub(super) fn library(&mut self, ui: &mut Ui) {
-        if ui.button("+ Koleksi").clicked() {
-            self.new_collection();
+        ui.horizontal(|ui| {
+            if ui.button("+ Koleksi").clicked() {
+                self.new_collection();
+            }
+            let reorder_label = if self.reordering {
+                "✓ Selesai"
+            } else {
+                "↕ Urutkan"
+            };
+            if ui
+                .add(Button::new(reorder_label).selected(self.reordering))
+                .clicked()
+            {
+                self.reordering = !self.reordering;
+            }
+        });
+        if self.reordering {
+            ui.label(
+                RichText::new("Gunakan ↑ / ↓ untuk mengatur urutan koleksi & Runner.")
+                    .color(colors().dim)
+                    .size(12.),
+            );
         }
         edit(ui, &mut self.search, "Cari permintaan");
         let needle = self.search.to_lowercase();
         let mut open = None;
         let mut menu = None;
         let mut folder_menu = None;
+        let mut reorder = None;
         ScrollArea::vertical()
             .id_salt("rows")
             .max_height((ui.available_height() - 56.).max(90.))
@@ -84,8 +105,12 @@ impl App {
                                 continue;
                             }
                         }
+                        let group_rows: Vec<_> =
+                            rows.clone().filter(|r| r.group_id == group).collect();
+                        let group_len = group_rows.len();
+                        let show_arrows = self.reordering && needle.is_empty();
                         ui.indent((&c.id, &group), |ui| {
-                            for r in rows.clone().filter(|r| r.group_id == group) {
+                            for (idx, r) in group_rows.into_iter().enumerate() {
                                 if !format!("{} {} {}", method_label(r), r.name, r.url)
                                     .to_lowercase()
                                     .contains(&needle)
@@ -101,16 +126,37 @@ impl App {
                                     )
                                     .truncate()
                                     .frame(false);
+                                    let reserve = if show_arrows { 89. } else { 49. };
                                     if ui
                                         .add_sized(
-                                            [(ui.available_width() - 49.).max(60.), 42.],
+                                            [(ui.available_width() - reserve).max(60.), 42.],
                                             button,
                                         )
                                         .clicked()
                                     {
                                         open = Some(r.clone());
                                     }
-                                    if ui.add_sized([42., 42.], Button::new("…")).clicked() {
+                                    if show_arrows {
+                                        if ui
+                                            .add_enabled(
+                                                idx > 0,
+                                                Button::new("↑").min_size(vec2(38., 42.)),
+                                            )
+                                            .clicked()
+                                        {
+                                            reorder = Some((r.id.clone(), true));
+                                        }
+                                        if ui
+                                            .add_enabled(
+                                                idx + 1 < group_len,
+                                                Button::new("↓").min_size(vec2(38., 42.)),
+                                            )
+                                            .clicked()
+                                        {
+                                            reorder = Some((r.id.clone(), false));
+                                        }
+                                    } else if ui.add_sized([42., 42.], Button::new("…")).clicked()
+                                    {
                                         menu = Some((false, r.id.clone(), name.clone()));
                                     }
                                 });
@@ -123,6 +169,9 @@ impl App {
         if ui.button("Impor / Ekspor").clicked() {
             self.dialog = 2;
             self.transfer.clear();
+        }
+        if let Some((id, up)) = reorder {
+            self.reorder_request(&id, up);
         }
         if let Some(id) = folder_menu
             && let Some(g) = self.lib.groups.iter().find(|g| g.id == id)

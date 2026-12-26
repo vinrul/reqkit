@@ -972,3 +972,121 @@ fn placement_rejects_invalid_folders_and_preserves_source() {
     drop(lib);
     std::fs::remove_dir_all(path).unwrap();
 }
+
+#[test]
+fn reorder_requests_persists_and_drives_runner_order() {
+    let path = test_dir();
+    let mut lib = Library::open(&path).unwrap();
+    let col = lib.collection.id.clone();
+
+    let mk = |l: &mut Library, name: &str, group: Option<String>| {
+        let mut r = SavedRequest::new_in(col.clone(), name.into());
+        r.url = format!("https://example.org/{name}");
+        r.group_id = group;
+        l.save(r.clone()).unwrap();
+        r.id
+    };
+
+    let r1 = mk(&mut lib, "Pertama", None);
+    let r2 = mk(&mut lib, "Kedua", None);
+    let r3 = mk(&mut lib, "Ketiga", None);
+
+    lib.folder(&col, "Auth", None).unwrap();
+    let folder = lib.folders(&col)[0].0.clone();
+    let f1 = mk(&mut lib, "Login", Some(folder.clone()));
+    let f2 = mk(&mut lib, "Profil", Some(folder.clone()));
+
+    let runner_names = |l: &Library| -> Vec<String> {
+        l.tree(&l.collection)
+            .all_requests()
+            .into_iter()
+            .map(|r| r.name.clone())
+            .collect()
+    };
+    assert_eq!(
+        runner_names(&lib),
+        vec!["Pertama", "Kedua", "Ketiga", "Login", "Profil"]
+    );
+
+    // Move "Ketiga" up twice to top of root requests
+    assert!(lib.move_request_order(&r3, true).unwrap());
+    assert!(lib.move_request_order(&r3, true).unwrap());
+    assert!(!lib.move_request_order(&r3, true).unwrap());
+    assert_eq!(lib.request_position(&r3), Some((0, 3)));
+    assert_eq!(lib.request_position(&r2), Some((2, 3)));
+
+    // Move "Login" down inside folder
+    assert!(lib.move_request_order(&f1, false).unwrap());
+    assert!(!lib.move_request_order(&f1, false).unwrap());
+    assert_eq!(lib.request_position(&f2), Some((0, 2)));
+    assert_eq!(lib.request_position(&f1), Some((1, 2)));
+
+    assert_eq!(
+        runner_names(&lib),
+        vec!["Ketiga", "Pertama", "Kedua", "Profil", "Login"]
+    );
+
+    // Re-saving an edited request preserves its manual order
+    let mut edited = lib.requests.iter().find(|r| r.id == r1).unwrap().clone();
+    edited.url = "https://example.org/pertama-v2".into();
+    lib.save(edited).unwrap();
+    assert_eq!(
+        runner_names(&lib),
+        vec!["Ketiga", "Pertama", "Kedua", "Profil", "Login"]
+    );
+
+    // Order survives reopening SQLite
+    drop(lib);
+    let lib = Library::open(&path).unwrap();
+    assert_eq!(
+        runner_names(&lib),
+        vec!["Ketiga", "Pertama", "Kedua", "Profil", "Login"]
+    );
+    drop(lib);
+    std::fs::remove_dir_all(path).unwrap();
+}
+
+#[test]
+fn unsaved_indicator_tracks_new_edited_and_saved_drafts() {
+    let path = test_dir();
+    let mut lib = Library::open(&path).unwrap();
+    let col = lib.collection.id.clone();
+
+    let mut d = Draft::from(SavedRequest::new_in(col, "Produk".into()));
+    d.req.url = "https://example.org/products".into();
+    d.req.auth_type = AuthType::Bearer;
+    d.req.bearer_token = "rahasia-sesi".into();
+
+    // Brand-new unsaved draft
+    assert!(d.is_unsaved(None));
+
+    // After saving (even though secret is stripped in SQLite), draft is clean
+    let prepared = d.prepare().unwrap();
+    lib.save(prepared).unwrap();
+    let saved = lib.requests.iter().find(|r| r.id == d.req.id);
+    assert!(!d.is_unsaved(saved));
+
+    // Editing URL marks unsaved
+    d.req.url = "https://example.org/products?v=2".into();
+    assert!(d.is_unsaved(saved));
+
+    // Reverting URL clears unsaved
+    d.req.url = "https://example.org/products".into();
+    assert!(!d.is_unsaved(saved));
+
+    // Editing header or script marks unsaved
+    d.headers = "X-Test: 1".into();
+    assert!(d.is_unsaved(saved));
+
+    // Saving updated header clears unsaved
+    lib.save(d.prepare().unwrap()).unwrap();
+    let saved = lib.requests.iter().find(|r| r.id == d.req.id);
+    assert!(!d.is_unsaved(saved));
+
+    // Malformed in-progress header marks unsaved
+    d.headers = "X-Broken-Header".into();
+    assert!(d.is_unsaved(saved));
+
+    drop(lib);
+    std::fs::remove_dir_all(path).unwrap();
+}

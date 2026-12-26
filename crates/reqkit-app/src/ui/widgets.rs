@@ -135,6 +135,30 @@ pub(super) fn colored_tab(ui: &mut Ui, text: &str, selected: bool, color: Color3
     r.clicked()
 }
 
+pub(super) fn request_tab(
+    ui: &mut Ui,
+    text: &str,
+    selected: bool,
+    unsaved: bool,
+    color: Color32,
+) -> bool {
+    let label = if unsaved {
+        format!(" {text}   ")
+    } else {
+        format!(" {text} ")
+    };
+    let r = ui.add(Button::new(RichText::new(label).size(14.).color(color)).frame(false));
+    if unsaved {
+        let dot = pos2(r.rect.right() - 7., r.rect.center().y);
+        ui.painter().circle_filled(dot, 3.8, colors().orange);
+    }
+    if selected {
+        ui.painter()
+            .hline(r.rect.x_range(), r.rect.bottom(), Stroke::new(2_f32, color));
+    }
+    r.clicked()
+}
+
 #[allow(unused_variables, clippy::ptr_arg)]
 pub(super) fn field(
     response: &Response,

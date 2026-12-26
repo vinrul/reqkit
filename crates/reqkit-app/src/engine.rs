@@ -229,9 +229,73 @@ impl Library {
         if r.name.trim().is_empty() {
             r.name = r.url.split('?').next().unwrap_or("").to_string()
         }
+        if let Some(existing) = self.requests.iter().find(|x| x.id == r.id)
+            && existing.collection_id == r.collection_id
+            && existing.group_id == r.group_id
+        {
+            r.sort_order = existing.sort_order;
+        } else {
+            let next = self
+                .requests
+                .iter()
+                .filter(|x| x.collection_id == r.collection_id && x.group_id == r.group_id)
+                .map(|x| x.sort_order)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1);
+            r.sort_order = next;
+        }
         store::create_request(&self.db, &r)?;
         self.refresh()?;
         Ok(())
+    }
+    pub fn request_position(&self, id: &str) -> Option<(usize, usize)> {
+        let target = self.requests.iter().find(|r| r.id == id)?;
+        let siblings: Vec<&SavedRequest> = self
+            .requests
+            .iter()
+            .filter(|r| r.collection_id == target.collection_id && r.group_id == target.group_id)
+            .collect();
+        let pos = siblings.iter().position(|r| r.id == id)?;
+        Some((pos, siblings.len()))
+    }
+    pub fn move_request_order(&mut self, id: &str, up: bool) -> Result<bool, String> {
+        let target = self
+            .requests
+            .iter()
+            .find(|r| r.id == id)
+            .ok_or("Permintaan tidak ditemukan")?;
+        let collection_id = target.collection_id.clone();
+        let group_id = target.group_id.clone();
+        let mut siblings: Vec<SavedRequest> = self
+            .requests
+            .iter()
+            .filter(|r| r.collection_id == collection_id && r.group_id == group_id)
+            .cloned()
+            .collect();
+        let Some(pos) = siblings.iter().position(|r| r.id == id) else {
+            return Ok(false);
+        };
+        let swap_with = if up {
+            if pos == 0 {
+                return Ok(false);
+            }
+            pos - 1
+        } else {
+            if pos + 1 >= siblings.len() {
+                return Ok(false);
+            }
+            pos + 1
+        };
+        siblings.swap(pos, swap_with);
+        let tx = self.db.transaction().map_err(|e| e.to_string())?;
+        for (idx, req) in siblings.iter_mut().enumerate() {
+            req.sort_order = (idx + 1) as i64;
+            store::create_request(&tx, req)?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        self.refresh()?;
+        Ok(true)
     }
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
         store::delete_request(&self.db, id)?;
@@ -357,6 +421,81 @@ impl Draft {
             r.form_data_fields.clear()
         }
         Ok(r)
+    }
+    pub fn is_unsaved(&self, saved: Option<&SavedRequest>) -> bool {
+        let Some(stored) = saved else {
+            return true;
+        };
+        let Ok(mut current) = self.prepare() else {
+            return true;
+        };
+        crate::forms::strip_private(&mut current);
+        if current.name.trim().is_empty() {
+            current.name = current.url.split('?').next().unwrap_or("").to_string();
+        }
+        let mut reference = stored.clone();
+        crate::forms::normalize(&mut reference);
+        crate::forms::strip_private(&mut reference);
+        if reference.body_type == BodyType::None {
+            reference.body.clear();
+        }
+        if reference.body_type != BodyType::GraphQL {
+            reference.graphql_variables.clear();
+        }
+        if reference.body_type != BodyType::FormData {
+            reference.form_data_fields.clear();
+        }
+
+        fn kv_tuples(rows: &[KeyValue]) -> Vec<(&str, &str)> {
+            rows.iter()
+                .filter(|r| r.enabled)
+                .map(|r| (r.key.as_str(), r.value.as_str()))
+                .collect()
+        }
+        #[derive(PartialEq)]
+        struct FormRow<'a> {
+            enabled: bool,
+            field_type: rustman_core::domain::request::FormFieldType,
+            key: &'a str,
+            value: &'a str,
+            file_name: Option<&'a str>,
+            mime_type: Option<&'a str>,
+        }
+        fn form_tuples(r: &SavedRequest) -> Vec<FormRow<'_>> {
+            r.form_data_fields
+                .iter()
+                .map(|f| FormRow {
+                    enabled: f.enabled,
+                    field_type: f.field_type.clone(),
+                    key: f.key.as_str(),
+                    value: f.value.as_str(),
+                    file_name: f.file_name.as_deref(),
+                    mime_type: f.mime_type.as_deref(),
+                })
+                .collect()
+        }
+
+        current.name.trim() != reference.name.trim()
+            || current.method != reference.method
+            || current.url != reference.url
+            || current.body_type != reference.body_type
+            || current.body != reference.body
+            || current.graphql_variables != reference.graphql_variables
+            || current.auth_type != reference.auth_type
+            || current.bearer_token != reference.bearer_token
+            || current.basic_user != reference.basic_user
+            || current.basic_pass != reference.basic_pass
+            || current.api_key_name != reference.api_key_name
+            || current.api_key_value != reference.api_key_value
+            || current.api_key_location != reference.api_key_location
+            || current.cookie_string != reference.cookie_string
+            || current.jwt_subject != reference.jwt_subject
+            || current.jwt_secret != reference.jwt_secret
+            || current.pre_request_script != reference.pre_request_script
+            || current.test_script != reference.test_script
+            || kv_tuples(&current.headers) != kv_tuples(&reference.headers)
+            || kv_tuples(&current.params) != kv_tuples(&reference.params)
+            || form_tuples(&current) != form_tuples(&reference)
     }
     pub fn environment(&self) -> Result<AppEnvironment, String> {
         Ok(AppEnvironment {

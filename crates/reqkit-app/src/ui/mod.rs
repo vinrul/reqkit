@@ -30,7 +30,7 @@ use theme::colors;
 )]
 pub use widgets::configure;
 use widgets::{
-    area, colored_tab, edit, field, is_socket, method_color, method_label, panel, primary, tab,
+    area, edit, field, is_socket, method_color, method_label, panel, primary, request_tab, tab,
 };
 
 pub struct App {
@@ -44,6 +44,7 @@ pub struct App {
     tabs: Vec<Draft>,
     active: usize,
     side: bool,
+    reordering: bool,
     search: String,
     new_name: String,
     name_error: String,
@@ -94,6 +95,7 @@ impl App {
             active,
             ws: Default::default(),
             side: true,
+            reordering: false,
             search: String::new(),
             new_name: String::new(),
             name_error: String::new(),
@@ -142,6 +144,26 @@ impl App {
             self.active = i;
         } else {
             self.add(Draft::from(r));
+        }
+    }
+
+    pub(super) fn draft_unsaved(&self, d: &Draft) -> bool {
+        let saved = self.lib.requests.iter().find(|r| r.id == d.req.id);
+        d.is_unsaved(saved)
+    }
+
+    pub(super) fn reorder_request(&mut self, id: &str, up: bool) {
+        match self.lib.move_request_order(id, up) {
+            Ok(true) => {
+                for tab in &mut self.tabs {
+                    if let Some(saved) = self.lib.requests.iter().find(|r| r.id == tab.req.id) {
+                        tab.req.sort_order = saved.sort_order;
+                    }
+                }
+                self.msg = "Urutan permintaan diperbarui.".into();
+            }
+            Ok(false) => {}
+            Err(e) => self.msg = e,
         }
     }
 
@@ -325,11 +347,18 @@ impl App {
                     if size.x >= 710. {
                         self.tools(ui);
                     }
+                    let active_unsaved = self.draft_unsaved(&self.tabs[self.active]);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.add(primary("+ Baru")).clicked() {
                             self.add(self.blank());
                         }
-                        if ui.button("Simpan").clicked() {
+                        let save_btn = if active_unsaved {
+                            Button::new(RichText::new("● Simpan").strong().color(colors().orange))
+                                .stroke(Stroke::new(1.5_f32, colors().orange))
+                        } else {
+                            Button::new("Simpan")
+                        };
+                        if ui.add(save_btn).clicked() {
                             let id = &self.tabs[self.active].req.id;
                             self.target = self
                                 .lib
@@ -402,6 +431,14 @@ impl App {
                             ui.colored_label(colors().accent, "Skrip global");
                         }
                     }
+                    if self.draft_unsaved(&self.tabs[self.active]) {
+                        ui.label(
+                            RichText::new("● Belum disimpan")
+                                .strong()
+                                .color(colors().orange)
+                                .size(12.),
+                        );
+                    }
                     ui.add(
                         Label::new(
                             RichText::new(if self.msg.is_empty() {
@@ -439,7 +476,8 @@ impl App {
                             } else {
                                 &d.req.name
                             };
-                            if colored_tab(
+                            let unsaved = self.draft_unsaved(d);
+                            if request_tab(
                                 ui,
                                 &format!(
                                     "{}  {}",
@@ -451,6 +489,7 @@ impl App {
                                     name.chars().take(17).collect::<String>()
                                 ),
                                 self.active == i,
+                                unsaved,
                                 method_color(&d.req.method),
                             ) {
                                 self.active = i;
