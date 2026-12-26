@@ -67,6 +67,7 @@ impl Socket {
         self.record("Menyambungkan…".into());
         Ok(())
     }
+    #[cfg(test)]
     pub fn send(&mut self) {
         let payload = self.input.clone();
         self.send_text(payload);

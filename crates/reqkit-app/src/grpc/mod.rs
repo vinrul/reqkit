@@ -516,6 +516,8 @@ pub struct GrpcState {
     pub stream_trailers: String,
     pub stream_input: String,
     pub show_proto_modal: bool,
+    pub show_method_modal: bool,
+    pub method_search: String,
     pub proto_name: String,
     pub proto_text: String,
     pub proto_error: String,

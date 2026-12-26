@@ -12,70 +12,52 @@ impl App {
         let d = &mut self.tabs[self.active];
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
-            let selected_text = d
+            let (selected_text, selected_color) = d
                 .grpc
                 .schema
                 .as_ref()
                 .and_then(|s| s.method_info(&d.grpc.selected_method))
                 .map(|m| {
-                    format!(
-                        "{}  ·  {}",
-                        m.full_path.trim_start_matches('/'),
-                        m.kind.label()
+                    (
+                        format!(
+                            "{}  ·  {}",
+                            m.full_path.trim_start_matches('/'),
+                            m.kind.label()
+                        ),
+                        rpc_kind_color(m.kind),
                     )
                 })
                 .unwrap_or_else(|| {
-                    if d.grpc.schema.is_some() {
-                        "Pilih service / method".into()
-                    } else {
-                        "Belum ada skema (Reflection / .proto)".into()
-                    }
+                    (
+                        if d.grpc.schema.is_some() {
+                            "Pilih service / method".into()
+                        } else {
+                            "Belum ada skema (Reflection / .proto)".into()
+                        },
+                        colors().dim,
+                    )
                 });
 
-            let methods: Vec<(String, String)> = d
-                .grpc
-                .schema
-                .as_ref()
-                .map(|s| {
-                    s.methods
-                        .iter()
-                        .map(|m| {
-                            (
-                                m.full_path.clone(),
-                                format!(
-                                    "{}  ·  {}",
-                                    m.full_path.trim_start_matches('/'),
-                                    m.kind.label()
-                                ),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-
-            let mut chosen: Option<String> = None;
-            let combo_w = (ui.available_width() - 360.).clamp(180., 420.);
-            ComboBox::from_id_salt("grpc_method")
-                .width(combo_w)
-                .selected_text(selected_text)
-                .show_ui(ui, |ui| {
-                    if methods.is_empty() {
-                        ui.colored_label(
-                            colors().dim,
-                            "Gunakan tombol Reflection atau Muat .proto.",
-                        );
-                    }
-                    for (path, label) in &methods {
-                        if ui
-                            .selectable_label(d.grpc.selected_method == *path, label)
-                            .clicked()
-                        {
-                            chosen = Some(path.clone());
-                        }
-                    }
-                });
-            if let Some(path) = chosen {
-                d.grpc.select_method(path, &mut d.req.url);
+            let picker_w = (ui.available_width() - 360.).clamp(200., 460.);
+            let picker_btn = ui.add_enabled(
+                !d.grpc.streaming(),
+                Button::new(RichText::new(format!("{selected_text}    ")).color(selected_color))
+                    .truncate()
+                    .min_size(vec2(picker_w, 40.)),
+            );
+            let point = picker_btn.rect.right_center() - vec2(14., 0.);
+            ui.painter().add(Shape::convex_polygon(
+                vec![
+                    point + vec2(-5., -3.),
+                    point + vec2(5., -3.),
+                    point + vec2(0., 3.),
+                ],
+                selected_color,
+                Stroke::NONE,
+            ));
+            if picker_btn.clicked() {
+                d.grpc.method_search.clear();
+                d.grpc.show_method_modal = true;
             }
 
             let reflecting = d.grpc.reflecting.is_some();
@@ -109,9 +91,6 @@ impl App {
                 .clicked()
             {
                 fill_sample = true;
-            }
-            if !d.grpc.status_note.is_empty() {
-                ui.colored_label(colors().dim, &d.grpc.status_note);
             }
         });
 
@@ -247,6 +226,167 @@ impl App {
         if close || modal.backdrop_response.clicked() {
             self.tabs[self.active].grpc.show_proto_modal = false;
         }
+    }
+
+    pub(super) fn grpc_method_dialog(&mut self, ctx: &Context) {
+        if !self.tabs[self.active].grpc.show_method_modal {
+            return;
+        }
+        let size = ctx.screen_rect().size();
+        let mut close = false;
+        let mut chosen: Option<String> = None;
+        let mut open_proto = false;
+        let mut run_reflect = false;
+
+        let modal = Modal::new(Id::new("grpc_method_modal")).show(ctx, |ui| {
+            let d = &mut self.tabs[self.active];
+            ui.set_width((size.x - 52.).min(600.));
+            if modal_header(ui, "Pilih Method gRPC", true) {
+                close = true;
+            }
+            if !d.grpc.status_note.is_empty() {
+                ui.colored_label(colors().dim, &d.grpc.status_note);
+            }
+
+            let Some(schema) = d.grpc.schema.clone() else {
+                ui.add_space(6.);
+                ui.label("Skema gRPC belum dimuat. Ambil otomatis lewat Server Reflection atau impor file .proto.");
+                ui.add_space(6.);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(primary("Reflection")).clicked() {
+                        run_reflect = true;
+                        close = true;
+                    }
+                    if ui.add(secondary("Muat .proto")).clicked() {
+                        open_proto = true;
+                        close = true;
+                    }
+                });
+                modal_footer(ui, |ui| {
+                    if ui.add(secondary("Tutup")).clicked() {
+                        close = true;
+                    }
+                });
+                return;
+            };
+
+            edit(ui, &mut d.grpc.method_search, "Cari service atau method");
+            let needle = d.grpc.method_search.trim().to_lowercase();
+            let filtered: Vec<_> = schema
+                .methods
+                .iter()
+                .filter(|m| {
+                    needle.is_empty()
+                        || m.full_path.to_lowercase().contains(&needle)
+                        || m.kind.label().to_lowercase().contains(&needle)
+                })
+                .collect();
+
+            ui.colored_label(
+                colors().dim,
+                format!("{} dari {} method", filtered.len(), schema.methods.len()),
+            );
+
+            let list_h = (size.y - 290.).clamp(160., 460.);
+            ScrollArea::vertical()
+                .id_salt("grpc_method_list")
+                .auto_shrink([false, false])
+                .max_height(list_h)
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    if filtered.is_empty() {
+                        ui.colored_label(colors().dim, "Tidak ada method yang cocok.");
+                    }
+                    for m in filtered {
+                        let selected = d.grpc.selected_method == m.full_path;
+                        let badge_color = rpc_kind_color(m.kind);
+                        let name = m.full_path.trim_start_matches('/');
+                        ui.horizontal(|ui| {
+                            let badge = Frame::new()
+                                .fill(colors().panel.lerp_to_gamma(
+                                    badge_color,
+                                    if colors().light { 0.14 } else { 0.20 },
+                                ))
+                                .stroke(Stroke::new(1_f32, badge_color.gamma_multiply(0.55)))
+                                .corner_radius(6)
+                                .inner_margin(Margin::symmetric(8, 6));
+                            badge.show(ui, |ui| {
+                                ui.set_min_width(96.);
+                                ui.with_layout(
+                                    Layout::centered_and_justified(Direction::LeftToRight),
+                                    |ui| {
+                                        ui.label(
+                                            RichText::new(m.kind.label())
+                                                .strong()
+                                                .size(12.)
+                                                .color(badge_color),
+                                        );
+                                    },
+                                );
+                            });
+                            let btn = Button::new(RichText::new(name).color(if selected {
+                                colors().accent
+                            } else {
+                                colors().text
+                            }))
+                            .selected(selected)
+                            .truncate();
+                            if ui
+                                .add_sized([ui.available_width(), 44.], btn)
+                                .clicked()
+                            {
+                                chosen = Some(m.full_path.clone());
+                            }
+                        });
+                    }
+                });
+
+            modal_footer(ui, |ui| {
+                if ui.add(secondary("Tutup")).clicked() {
+                    close = true;
+                }
+            });
+        });
+
+        if let Some(path) = chosen {
+            let d = &mut self.tabs[self.active];
+            d.grpc.select_method(path, &mut d.req.url);
+            d.grpc.show_method_modal = false;
+            return;
+        }
+        if open_proto {
+            let d = &mut self.tabs[self.active];
+            d.grpc.proto_error.clear();
+            if d.grpc.proto_name.is_empty() {
+                d.grpc.proto_name = "service.proto".into();
+            }
+            d.grpc.show_proto_modal = true;
+        }
+        if run_reflect {
+            let d = &mut self.tabs[self.active];
+            let env = d.merged(self.lib.active_env());
+            let req = d.prepare();
+            match (req, env) {
+                (Ok(r), Ok(e)) => {
+                    if let Err(err) = d.grpc.start_reflect(r, Some(e), self.settings.network) {
+                        self.msg = err;
+                    }
+                }
+                (Err(err), _) | (_, Err(err)) => self.msg = err,
+            }
+        }
+        if close || modal.backdrop_response.clicked() {
+            self.tabs[self.active].grpc.show_method_modal = false;
+        }
+    }
+}
+
+fn rpc_kind_color(kind: RpcKind) -> Color32 {
+    match kind {
+        RpcKind::Unary => colors().green,
+        RpcKind::ServerStreaming => colors().blue,
+        RpcKind::ClientStreaming => colors().orange,
+        RpcKind::BidiStreaming => colors().accent,
     }
 }
 

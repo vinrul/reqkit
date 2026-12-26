@@ -295,6 +295,7 @@ impl App {
         self.show_workspace(ctx);
         self.dialogs(ctx);
         self.grpc_proto_dialog(ctx);
+        self.grpc_method_dialog(ctx);
 
         if let Some((id, before)) = before {
             let d = &mut self.tabs[self.active];

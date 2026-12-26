@@ -435,13 +435,13 @@ pub(super) fn request_tab(
     color: Color32,
 ) -> bool {
     let label = if unsaved {
-        format!(" {text}   ")
+        format!(" {text}     ")
     } else {
         format!(" {text} ")
     };
     let r = ui.add(Button::new(RichText::new(label).size(14.).color(color)).frame(false));
     if unsaved {
-        let dot = pos2(r.rect.right() - 7., r.rect.center().y);
+        let dot = pos2(r.rect.right() - 8., r.rect.center().y);
         ui.painter().circle_filled(dot, 3.8, colors().orange);
     }
     if selected {
