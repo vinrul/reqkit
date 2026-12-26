@@ -5,27 +5,29 @@ use std::ops::RangeInclusive;
 
 pub fn configure(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
-    for (family, name, data) in [
-        (
-            FontFamily::Proportional,
-            "Noto",
+    fonts.font_data.insert(
+        "Noto".into(),
+        FontData::from_static(
             include_bytes!("../../../../assets/fonts/NotoSans-Regular.ttf").as_slice(),
-        ),
-        (
-            FontFamily::Monospace,
-            "JetBrains",
+        )
+        .into(),
+    );
+    fonts.font_data.insert(
+        "JetBrains".into(),
+        FontData::from_static(
             include_bytes!("../../../../assets/fonts/JetBrainsMono-Regular.ttf").as_slice(),
-        ),
-    ] {
-        fonts
-            .font_data
-            .insert(name.into(), FontData::from_static(data).into());
-        fonts
-            .families
-            .get_mut(&family)
-            .unwrap()
-            .insert(0, name.into());
-    }
+        )
+        .into(),
+    );
+    let proportional = fonts.families.get_mut(&FontFamily::Proportional).unwrap();
+    proportional.insert(0, "Noto".into());
+    // JetBrains Mono covers arrows, checkmarks, and bullets absent from Noto Sans.
+    proportional.insert(1, "JetBrains".into());
+    fonts
+        .families
+        .get_mut(&FontFamily::Monospace)
+        .unwrap()
+        .insert(0, "JetBrains".into());
     ctx.set_fonts(fonts);
 
     let logo = ctx.load_texture(
@@ -92,21 +94,84 @@ pub(super) fn secondary(label: &str) -> Button<'_> {
         .min_size(vec2(82., 40.))
 }
 
+/// Crisp vector close button (`X`) independent of font glyph coverage.
+pub(super) fn close_icon_button(ui: &mut Ui, enabled: bool) -> bool {
+    ui.add_enabled_ui(enabled, |ui| {
+        let (rect, response) = ui.allocate_exact_size(vec2(36., 36.), Sense::click());
+        let painter = ui.painter();
+        if response.hovered() && enabled {
+            painter.rect_filled(
+                rect,
+                8.,
+                colors()
+                    .panel
+                    .lerp_to_gamma(colors().edge, if colors().light { 0.35 } else { 0.55 }),
+            );
+        }
+        let color = if !enabled {
+            colors().dim.gamma_multiply(0.45)
+        } else if response.hovered() {
+            colors().text
+        } else {
+            colors().dim
+        };
+        let c = rect.center();
+        let d = 5.5;
+        let stroke = Stroke::new(2_f32, color);
+        painter.line_segment([pos2(c.x - d, c.y - d), pos2(c.x + d, c.y + d)], stroke);
+        painter.line_segment([pos2(c.x + d, c.y - d), pos2(c.x - d, c.y + d)], stroke);
+        response.clicked()
+    })
+    .inner
+}
+
+/// Crisp vector up/down arrow button for touch reordering.
+pub(super) fn arrow_icon_button(ui: &mut Ui, up: bool, enabled: bool) -> bool {
+    ui.add_enabled_ui(enabled, |ui| {
+        let (rect, response) = ui.allocate_exact_size(vec2(38., 42.), Sense::click());
+        let painter = ui.painter();
+        let bg = if !enabled {
+            colors().bg.gamma_multiply(0.6)
+        } else if response.hovered() {
+            colors().panel.lerp_to_gamma(colors().accent, 0.16)
+        } else {
+            colors()
+                .panel
+                .lerp_to_gamma(colors().edge, if colors().light { 0.22 } else { 0.42 })
+        };
+        let border = if enabled && response.hovered() {
+            colors().accent.gamma_multiply(0.8)
+        } else {
+            colors().edge
+        };
+        painter.rect_filled(rect, 8., bg);
+        painter.rect_stroke(rect, 8., Stroke::new(1_f32, border), StrokeKind::Inside);
+
+        let color = if enabled {
+            colors().text
+        } else {
+            colors().dim.gamma_multiply(0.4)
+        };
+        let c = rect.center();
+        let stroke = Stroke::new(2_f32, color);
+        let dir = if up { -1.0_f32 } else { 1.0_f32 };
+        // Vertical stem + crisp chevron head
+        painter.line_segment([pos2(c.x, c.y - 6.0), pos2(c.x, c.y + 6.0)], stroke);
+        let tip = pos2(c.x, c.y + 6.0 * dir);
+        painter.line_segment([tip, pos2(c.x - 4.8, c.y + 1.2 * dir)], stroke);
+        painter.line_segment([tip, pos2(c.x + 4.8, c.y + 1.2 * dir)], stroke);
+        response.clicked()
+    })
+    .inner
+}
+
 /// Consistent modal header with title and optional right-side close button.
 pub(super) fn modal_header(ui: &mut Ui, title: &str, close_enabled: bool) -> bool {
     let mut closed = false;
     ui.horizontal(|ui| {
         ui.heading(RichText::new(title).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui
-                .add_enabled(
-                    close_enabled,
-                    Button::new(RichText::new("✕").size(15.).color(colors().dim))
-                        .frame(false)
-                        .min_size(vec2(36., 36.)),
-                )
-                .clicked()
-            {
+            if close_icon_button(ui, close_enabled) {
                 closed = true;
             }
         });

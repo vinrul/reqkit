@@ -137,22 +137,10 @@ impl App {
                                         open = Some(r.clone());
                                     }
                                     if show_arrows {
-                                        if ui
-                                            .add_enabled(
-                                                idx > 0,
-                                                Button::new("↑").min_size(vec2(38., 42.)),
-                                            )
-                                            .clicked()
-                                        {
+                                        if arrow_icon_button(ui, true, idx > 0) {
                                             reorder = Some((r.id.clone(), true));
                                         }
-                                        if ui
-                                            .add_enabled(
-                                                idx + 1 < group_len,
-                                                Button::new("↓").min_size(vec2(38., 42.)),
-                                            )
-                                            .clicked()
-                                        {
+                                        if arrow_icon_button(ui, false, idx + 1 < group_len) {
                                             reorder = Some((r.id.clone(), false));
                                         }
                                     } else if ui.add_sized([42., 42.], Button::new("…")).clicked()

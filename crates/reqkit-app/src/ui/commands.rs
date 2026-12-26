@@ -150,14 +150,7 @@ impl App {
                 ui.heading(RichText::new("Cari cepat").strong());
                 ui.colored_label(colors().dim, "Ctrl+K");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add(
-                            Button::new(RichText::new("✕").size(15.).color(colors().dim))
-                                .frame(false)
-                                .min_size(vec2(36., 36.)),
-                        )
-                        .clicked()
-                    {
+                    if close_icon_button(ui, true) {
                         close = true;
                     }
                 });

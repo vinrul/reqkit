@@ -30,8 +30,9 @@ use theme::colors;
 )]
 pub use widgets::configure;
 use widgets::{
-    area, danger, edit, field, is_socket, method_color, method_label, modal_footer, modal_header,
-    modern_progress, modern_slider, panel, primary, request_tab, secondary, tab,
+    area, arrow_icon_button, close_icon_button, danger, edit, field, is_socket, method_color,
+    method_label, modal_footer, modal_header, modern_progress, modern_slider, panel, primary,
+    request_tab, secondary, tab,
 };
 
 pub struct App {
