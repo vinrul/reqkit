@@ -92,11 +92,11 @@ if exist "%LOCAL_PROPS%" (
         if /i "%%A"=="ndk.version" set "NDK_VER=%%B"
     )
 )
-if defined PROP_SDK (
-    set "PROP_SDK=%PROP_SDK:\\=\%"
-    set "PROP_SDK=%PROP_SDK:\:=:%"
-    set "ANDROID_HOME=%PROP_SDK%"
-)
+if not defined PROP_SDK goto :sdk_from_env
+set "PROP_SDK=%PROP_SDK:\\=\%"
+set "PROP_SDK=%PROP_SDK:\:=:%"
+set "ANDROID_HOME=%PROP_SDK%"
+:sdk_from_env
 if not defined ANDROID_HOME set "ANDROID_HOME=%ANDROID_SDK_ROOT%"
 if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
 if not exist "%ANDROID_HOME%" (
@@ -105,17 +105,16 @@ if not exist "%ANDROID_HOME%" (
 )
 set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
 
-if defined NDK_VER (
-    set "ANDROID_NDK_HOME=%ANDROID_HOME%\ndk\%NDK_VER%"
-)
+if defined NDK_VER set "ANDROID_NDK_HOME=%ANDROID_HOME%\ndk\%NDK_VER%"
 if not defined ANDROID_NDK_HOME set "ANDROID_NDK_HOME=%ANDROID_HOME%\ndk\27.0.12077973"
-if not exist "%ANDROID_NDK_HOME%\source.properties" (
-    for /f "delims=" %%D in ('dir /b /ad /o-n "%ANDROID_HOME%\ndk" 2^>nul') do (
-        if not exist "%ANDROID_NDK_HOME%\source.properties" (
-            if exist "%ANDROID_HOME%\ndk\%%D\source.properties" set "ANDROID_NDK_HOME=%ANDROID_HOME%\ndk\%%D"
-        )
+if exist "%ANDROID_NDK_HOME%\source.properties" goto :ndk_ready
+for /f "delims=" %%D in ('dir /b /ad /o-n "%ANDROID_HOME%\ndk" 2^>nul') do (
+    if exist "%ANDROID_HOME%\ndk\%%D\source.properties" (
+        set "ANDROID_NDK_HOME=%ANDROID_HOME%\ndk\%%D"
+        goto :ndk_ready
     )
 )
+:ndk_ready
 if not exist "%ANDROID_NDK_HOME%\source.properties" (
     echo ERROR: Android NDK tidak ditemukan. Pasang NDK r27 atau atur ANDROID_NDK_HOME / local.properties.
     goto :finish
@@ -175,32 +174,34 @@ pushd "%REPO%" || goto :finish
 
 if "%SKIP_RUST%"=="1" (
     echo [1/3] Melewati kompilasi Rust (--skip-rust^)...
-) else (
-    where cargo-ndk >nul 2>nul
-    if errorlevel 1 (
-        echo ERROR: cargo-ndk belum terpasang. Jalankan: cargo install cargo-ndk
-        goto :done
-    )
-    if exist "%JNI_DIR%" rmdir /s /q "%JNI_DIR%"
-    mkdir "%JNI_DIR%" 2>nul
-
-    set "CMAKE_GENERATOR=Ninja"
-    set "CMAKE_TOOLCHAIN_FILE=%ANDROID_NDK_HOME%\build\cmake\android.toolchain.cmake"
-    set "ANDROID_NDK=%ANDROID_NDK_HOME%"
-    set "ANDROID_PLATFORM=android-26"
-
-    set "CARGO_PROFILE=--release"
-    if /i "%BUILD_MODE%"=="debug" set "CARGO_PROFILE="
-
-    if /i "%ABI%"=="universal" (
-        echo [1/3] Kompilasi Rust reqkit-app untuk arm64-v8a dan x86_64...
-        cargo ndk -P 26 -t arm64-v8a -t x86_64 -o platforms/android/src/main/jniLibs build -p reqkit-app %CARGO_PROFILE% --locked
-    ) else (
-        echo [1/3] Kompilasi Rust reqkit-app untuk %ABI%...
-        cargo ndk -P 26 -t %ABI% -o platforms/android/src/main/jniLibs build -p reqkit-app %CARGO_PROFILE% --locked
-    )
-    if errorlevel 1 goto :done
+    goto :after_rust
 )
+
+where cargo-ndk >nul 2>nul
+if errorlevel 1 (
+    echo ERROR: cargo-ndk belum terpasang. Jalankan: cargo install cargo-ndk
+    goto :done
+)
+if exist "%JNI_DIR%" rmdir /s /q "%JNI_DIR%"
+mkdir "%JNI_DIR%" 2>nul
+
+set "CMAKE_GENERATOR=Ninja"
+set "CMAKE_TOOLCHAIN_FILE=%ANDROID_NDK_HOME%\build\cmake\android.toolchain.cmake"
+set "ANDROID_NDK=%ANDROID_NDK_HOME%"
+set "ANDROID_PLATFORM=android-26"
+
+set "CARGO_PROFILE=--release"
+if /i "%BUILD_MODE%"=="debug" set "CARGO_PROFILE="
+
+if /i "%ABI%"=="universal" (
+    echo [1/3] Kompilasi Rust reqkit-app (%BUILD_MODE%^) untuk arm64-v8a dan x86_64...
+    cargo ndk -P 26 -t arm64-v8a -t x86_64 -o platforms/android/src/main/jniLibs build -p reqkit-app %CARGO_PROFILE% --locked
+) else (
+    echo [1/3] Kompilasi Rust reqkit-app (%BUILD_MODE%^) untuk %ABI%...
+    cargo ndk -P 26 -t %ABI% -o platforms/android/src/main/jniLibs build -p reqkit-app %CARGO_PROFILE% --locked
+)
+if errorlevel 1 goto :done
+:after_rust
 
 if /i "%ABI%"=="universal" (
     if not exist "%JNI_DIR%\arm64-v8a\libreqkit.so" (echo ERROR: libreqkit.so arm64-v8a tidak ditemukan.& goto :done)
