@@ -7,6 +7,7 @@ platforms/android/.gradle/
 platforms/android/build/
 platforms/android/local.properties
 platforms/android/src/main/jniLibs/
+packaging/android/local.properties
 *.apk
 *.aab
 
@@ -14,8 +15,10 @@ platforms/android/src/main/jniLibs/
 *.jks
 *.keystore
 keystore.properties
+packaging/android/keystore.properties
 
-# Release output & logs
+# Packaging & release outputs & logs
+/dist/
 /release/
 *.log
 
@@ -24,6 +27,8 @@ keystore.properties
 *.xcscmblueprint
 *.xccheckout
 DerivedData/
+*.xcarchive
+*.ipa
 
 # OS & editor files
 .DS_Store

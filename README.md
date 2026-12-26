@@ -24,6 +24,10 @@ reqkit/
 ├── platforms/
 │   ├── android/                # Proyek Gradle Android (dev.vinrul.reqkit)
 │   └── ios/                    # Proyek Xcode iPad (dev.vinrul.reqkit)
+├── packaging/                  # Script & panduan packaging Android Tablet & iPadOS
+│   ├── README.md
+│   ├── android/                # package-android.bat/.sh + template local & keystore
+│   └── ios/                    # package-ios.sh (--team-id, --export-method)
 ├── scripts/
 │   └── build-android-release.bat
 ├── docs/changelog/             # Catatan rilis
@@ -60,18 +64,20 @@ cargo ndk -P 26 -t arm64-v8a -t x86_64 -o platforms/android/src/main/jniLibs bui
 platforms/android/gradlew -p platforms/android assembleDebug
 ```
 
-### Build Android (Release Bertanda Tangan)
+### Packaging Release (Android Tablet & iPadOS)
 
-Letakkan `keystore.properties` (jangan di-commit ke Git) di root repo atau di folder induknya, lalu jalankan:
+Lihat panduan lengkap di [packaging/README.md](packaging/README.md).
+
+**Android Tablet (Release APK bertanda tangan via `keystore.properties`):**
 
 ```bat
-scripts\build-android-release.bat
+packaging\android\package-android.bat --abi universal --version 0.15.0 --version-code 19
 ```
 
-### Build iPad (macOS + Xcode)
+**iPadOS (Signed `.ipa` via `--team-id` & `--export-method`):**
 
 ```bash
-bash platforms/ios/prepare.sh
+bash packaging/ios/package-ios.sh --version 0.15.0 --build-number 19 --team-id YOUR_TEAM_ID --export-method release-testing
 ```
 
 ## Lisensi & Atribusi

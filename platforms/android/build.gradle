@@ -2,16 +2,37 @@ plugins {
     id 'com.android.application' version '9.0.1'
 }
 
-// Only release builds supply a signing config path. Debug builds need no signing secrets.
+def versionNameProp = providers.gradleProperty('reqkitVersionName').orNull?.trim() ?: '0.15.0'
+def versionCodeProp = (providers.gradleProperty('reqkitVersionCode').orNull?.trim() ?: '19').toInteger()
+
+// Release signing: supports -PreqkitSigningFile=..., env vars REQKIT_ANDROID_KEYSTORE_*,
+// or legacy -PrustmanSigningFile=... . Debug builds require no signing secrets.
 def signingPath = providers.gradleProperty('reqkitSigningFile').orNull
     ?: providers.gradleProperty('rustmanSigningFile').orNull
-def releaseKeys = new Properties()
+def envStorePath = System.getenv('REQKIT_ANDROID_KEYSTORE_PATH')?.trim()
+
 def releaseStore = null
-if (signingPath) {
+def releaseStorePassword = null
+def releaseKeyAlias = null
+def releaseKeyPassword = null
+
+if (envStorePath) {
+    releaseStore = file(envStorePath)
+    if (!releaseStore.isFile()) {
+        throw new GradleException("REQKIT_ANDROID_KEYSTORE_PATH tidak ditemukan: ${envStorePath}")
+    }
+    releaseStorePassword = System.getenv('REQKIT_ANDROID_KEYSTORE_PASSWORD')?.trim()
+    releaseKeyAlias = System.getenv('REQKIT_ANDROID_KEY_ALIAS')?.trim()
+    releaseKeyPassword = System.getenv('REQKIT_ANDROID_KEY_PASSWORD')?.trim()
+    if (!releaseStorePassword || !releaseKeyAlias || !releaseKeyPassword) {
+        throw new GradleException('Lengkapi REQKIT_ANDROID_KEYSTORE_PASSWORD, REQKIT_ANDROID_KEY_ALIAS, dan REQKIT_ANDROID_KEY_PASSWORD.')
+    }
+} else if (signingPath) {
     def config = file(signingPath)
     if (!config.isFile()) {
-        throw new GradleException('keystore.properties tidak ditemukan.')
+        throw new GradleException("keystore.properties tidak ditemukan: ${signingPath}")
     }
+    def releaseKeys = new Properties()
     config.withReader('UTF-8') { reader ->
         def text = reader.text.replaceFirst(/^\uFEFF/, '')
         releaseKeys.load(new StringReader(text))
@@ -27,8 +48,11 @@ if (signingPath) {
         releaseStore = new File(config.parentFile, path)
     }
     if (!releaseStore.isFile()) {
-        throw new GradleException('Berkas storeFile tidak ditemukan.')
+        throw new GradleException("Berkas storeFile tidak ditemukan: ${releaseStore}")
     }
+    releaseStorePassword = releaseKeys.getProperty('storePassword').trim()
+    releaseKeyAlias = releaseKeys.getProperty('keyAlias').trim()
+    releaseKeyPassword = releaseKeys.getProperty('keyPassword').trim()
 }
 
 android {
@@ -39,17 +63,17 @@ android {
         applicationId 'dev.vinrul.reqkit'
         minSdk 26
         targetSdk 36
-        versionCode 19
-        versionName '0.15.0'
+        versionCode versionCodeProp
+        versionName versionNameProp
     }
 
-    if (signingPath) {
+    if (releaseStore != null) {
         signingConfigs {
             release {
                 storeFile = releaseStore
-                storePassword = releaseKeys.getProperty('storePassword')
-                keyAlias = releaseKeys.getProperty('keyAlias')
-                keyPassword = releaseKeys.getProperty('keyPassword')
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
         buildTypes.release.signingConfig = signingConfigs.release

@@ -1,0 +1,16 @@
+# Salin file ini menjadi local.properties (file local.properties tidak masuk Git).
+#
+# Windows (escape : dan \ sesuai format Java .properties):
+# sdk.dir=C\:\\Users\\NAMA_USER\\AppData\\Local\\Android\\Sdk
+# ndk.version=27.0.12077973
+#
+# macOS:
+# sdk.dir=/Users/NAMA_USER/Library/Android/sdk
+# ndk.version=27.0.12077973
+#
+# Linux:
+# sdk.dir=/home/NAMA_USER/Android/Sdk
+# ndk.version=27.0.12077973
+
+sdk.dir=C\:\\Users\\NAMA_USER\\AppData\\Local\\Android\\Sdk
+ndk.version=27.0.12077973
