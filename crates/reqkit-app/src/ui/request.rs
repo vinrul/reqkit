@@ -140,7 +140,7 @@ fn body_panel(ui: &mut Ui, d: &mut Draft, height: f32) {
     }
 }
 
-fn auth_panel(ui: &mut Ui, d: &mut Draft) {
+pub(super) fn auth_panel(ui: &mut Ui, d: &mut Draft) {
     let r = &mut d.req;
     ui.horizontal_wrapped(|ui| {
         for (ty, label) in [

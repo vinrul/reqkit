@@ -347,11 +347,27 @@ pub(super) fn is_socket(url: &str) -> bool {
         .is_some_and(|(x, _)| x.eq_ignore_ascii_case("ws") || x.eq_ignore_ascii_case("wss"))
 }
 
+pub(super) fn is_grpc(url: &str) -> bool {
+    crate::grpc::is_grpc(url)
+}
+
 pub(super) fn method_label(r: &SavedRequest) -> &str {
-    if is_socket(&r.url) {
+    if is_grpc(&r.url) {
+        "GRPC"
+    } else if is_socket(&r.url) {
         "WS"
     } else {
         r.method.as_str()
+    }
+}
+
+pub(super) fn request_badge_color(r: &SavedRequest) -> Color32 {
+    if is_grpc(&r.url) {
+        colors().blue
+    } else if is_socket(&r.url) {
+        colors().accent
+    } else {
+        method_color(&r.method)
     }
 }
 

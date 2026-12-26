@@ -122,7 +122,7 @@ impl App {
                                     let button = Button::new(
                                         RichText::new(format!("{}  {}", method_label(r), name))
                                             .size(13.)
-                                            .color(method_color(&r.method)),
+                                            .color(request_badge_color(r)),
                                     )
                                     .truncate()
                                     .frame(false);

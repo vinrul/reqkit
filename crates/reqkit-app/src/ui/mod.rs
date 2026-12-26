@@ -2,6 +2,7 @@ mod batch;
 mod code;
 mod commands;
 mod dialogs;
+mod grpc_ui;
 mod live;
 mod placement;
 mod preferences;
@@ -30,9 +31,9 @@ use theme::colors;
 )]
 pub use widgets::configure;
 use widgets::{
-    area, arrow_icon_button, close_icon_button, danger, edit, field, is_socket, method_color,
-    method_label, modal_footer, modal_header, modern_progress, modern_slider, panel, primary,
-    request_tab, secondary, tab,
+    area, arrow_icon_button, close_icon_button, danger, edit, field, is_grpc, is_socket,
+    method_color, method_label, modal_footer, modal_header, modern_progress, modern_slider, panel,
+    primary, request_badge_color, request_tab, secondary, tab,
 };
 
 pub struct App {
@@ -121,7 +122,7 @@ impl App {
             || self
                 .tabs
                 .iter()
-                .any(|d| d.pending.is_some() || d.socket.active())
+                .any(|d| d.pending.is_some() || d.socket.active() || d.grpc.active())
     }
 
     fn add(&mut self, d: Draft) {
@@ -172,6 +173,9 @@ impl App {
     fn poll_tabs(&mut self) {
         for d in &mut self.tabs {
             d.socket.poll();
+            if let Some(err) = d.grpc.poll(&mut d.req.url) {
+                self.msg = err;
+            }
             let Some(rx) = &d.pending else {
                 continue;
             };
@@ -236,13 +240,15 @@ impl App {
                     .insert(TextStyle::Monospace, FontId::monospace(font));
             });
         }
-        if let Some(text) = self.pasted.take()
-            && self.dialog == 2
-        {
-            if self.io.page == 1 {
-                self.io.url = text.trim().into();
-            } else {
-                self.transfer = text;
+        if let Some(text) = self.pasted.take() {
+            if self.tabs[self.active].grpc.show_proto_modal {
+                self.tabs[self.active].grpc.proto_text = text;
+            } else if self.dialog == 2 {
+                if self.io.page == 1 {
+                    self.io.url = text.trim().into();
+                } else {
+                    self.transfer = text;
+                }
             }
         }
         self.poll_tabs();
@@ -288,6 +294,7 @@ impl App {
 
         self.show_workspace(ctx);
         self.dialogs(ctx);
+        self.grpc_proto_dialog(ctx);
 
         if let Some((id, before)) = before {
             let d = &mut self.tabs[self.active];
@@ -483,7 +490,9 @@ impl App {
                                 ui,
                                 &format!(
                                     "{}  {}",
-                                    if d.socket.active() {
+                                    if d.grpc.streaming() {
+                                        "GRPC"
+                                    } else if d.socket.active() {
                                         "WS"
                                     } else {
                                         method_label(&d.req)
@@ -492,7 +501,11 @@ impl App {
                                 ),
                                 self.active == i,
                                 unsaved,
-                                method_color(&d.req.method),
+                                if d.grpc.streaming() {
+                                    colors().blue
+                                } else {
+                                    request_badge_color(&d.req)
+                                },
                             ) {
                                 self.active = i;
                             }
@@ -517,100 +530,146 @@ impl App {
                     self.active = self.active.min(self.tabs.len() - 1);
                 }
 
-                let d = &mut self.tabs[self.active];
-                let address = if d.req.url.trim().starts_with("{{") {
-                    rustman_core::template::substitute(
-                        &d.req.url,
-                        d.merged(self.lib.active_env()).ok().as_ref(),
-                    )
-                } else {
-                    d.req.url.clone()
+                let (tab_id, ws, grpc, grpc_kind, locked_url) = {
+                    let d = &self.tabs[self.active];
+                    let address = if d.req.url.trim().starts_with("{{") {
+                        rustman_core::template::substitute(
+                            &d.req.url,
+                            d.merged(self.lib.active_env()).ok().as_ref(),
+                        )
+                    } else {
+                        d.req.url.clone()
+                    };
+                    let ws = d.socket.active() || is_socket(&address);
+                    let grpc = !ws && (d.grpc.streaming() || is_grpc(&address));
+                    let grpc_kind = d.grpc.active_kind();
+                    let locked_url = d.socket.active() || d.grpc.streaming();
+                    (d.req.id.clone(), ws, grpc, grpc_kind, locked_url)
                 };
-                let ws = d.socket.active() || is_socket(&address);
-                ui.push_id(d.req.id.clone(), |ui| {
-                    ui.horizontal(|ui| {
-                        let method = &d.req.method;
-                        let choice = ui.add_sized(
-                            [128., 44.],
-                            Button::new(
-                                RichText::new(if ws { "WS" } else { method.as_str() })
-                                    .strong()
-                                    .color(method_color(method)),
-                            ),
-                        );
-                        if !ws {
-                            let point = choice.rect.right_center() - vec2(12., 0.);
-                            ui.painter().add(Shape::convex_polygon(
-                                vec![
-                                    point + vec2(-5., -3.),
-                                    point + vec2(5., -3.),
-                                    point + vec2(0., 3.),
-                                ],
-                                method_color(method),
-                                Stroke::NONE,
-                            ));
-                        }
-                        if !ws && choice.clicked() {
-                            self.dialog = 10;
-                        }
-                        let width = (ui.available_width() - 107.).max(72.);
-                        let url = ui.add_sized(
-                            [width, 44.],
-                            TextEdit::singleline(&mut d.req.url)
-                                .interactive(!d.socket.active())
-                                .hint_text("https:// atau wss://")
-                                .margin(Margin::symmetric(10, 10)),
-                        );
-                        if !d.socket.active() {
-                            field(&url, &mut d.req.url, "URL", false, false);
-                        }
-                        let send = ui.add_enabled(
-                            d.pending.is_none() && d.files.pick.is_none(),
-                            primary(if d.socket.active() {
+                ui.push_id(tab_id, |ui| {
+                    {
+                        let d = &mut self.tabs[self.active];
+                        ui.horizontal(|ui| {
+                            let method = &d.req.method;
+                            let (badge_text, badge_color) = if ws {
+                                ("WS", colors().accent)
+                            } else if grpc {
+                                ("GRPC", colors().blue)
+                            } else {
+                                (method.as_str(), method_color(method))
+                            };
+                            let choice = ui.add_sized(
+                                [128., 44.],
+                                Button::new(RichText::new(badge_text).strong().color(badge_color)),
+                            );
+                            if !ws && !grpc {
+                                let point = choice.rect.right_center() - vec2(12., 0.);
+                                ui.painter().add(Shape::convex_polygon(
+                                    vec![
+                                        point + vec2(-5., -3.),
+                                        point + vec2(5., -3.),
+                                        point + vec2(0., 3.),
+                                    ],
+                                    method_color(method),
+                                    Stroke::NONE,
+                                ));
+                            }
+                            if !ws && !grpc && choice.clicked() {
+                                self.dialog = 10;
+                            }
+                            let btn_w = if grpc && (grpc_kind.is_streaming() || d.grpc.streaming())
+                            {
+                                126.
+                            } else {
+                                107.
+                            };
+                            let width = (ui.available_width() - btn_w).max(72.);
+                            let url = ui.add_sized(
+                                [width, 44.],
+                                TextEdit::singleline(&mut d.req.url)
+                                    .interactive(!locked_url)
+                                    .hint_text("https://, wss://, grpc:// atau grpcs://")
+                                    .margin(Margin::symmetric(10, 10)),
+                            );
+                            if !locked_url {
+                                field(&url, &mut d.req.url, "URL", false, false);
+                            }
+                            let action_label = if d.socket.active() || d.grpc.streaming() {
                                 "Putus"
                             } else if ws {
                                 "Sambung"
+                            } else if grpc && grpc_kind.is_streaming() {
+                                if grpc_kind.client_streaming() {
+                                    "Buka stream"
+                                } else {
+                                    "Mulai stream"
+                                }
                             } else if d.pending.is_some() {
                                 "Proses…"
                             } else {
                                 "Kirim  ↗"
-                            })
-                            .min_size(vec2(98., 44.)),
-                        );
-                        if d.pending.is_none()
-                            && (send.clicked()
-                                || url.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
-                        {
-                            self.msg = if d.socket.active() {
-                                d.socket.toggle(String::new(), self.settings.network)
-                            } else if ws {
-                                d.merged(self.lib.active_env()).and_then(|env| {
-                                    let url = rustman_core::template::substitute(
-                                        d.req.url.trim(),
-                                        Some(&env),
-                                    );
-                                    d.socket.toggle(url, self.settings.network)
-                                })
-                            } else {
-                                d.send_configured(self.lib.active_env(), &self.settings)
+                            };
+                            let send = ui.add_enabled(
+                                d.pending.is_none() && d.files.pick.is_none(),
+                                if d.socket.active() || d.grpc.streaming() {
+                                    danger(action_label).min_size(vec2(btn_w - 9., 44.))
+                                } else {
+                                    primary(action_label).min_size(vec2(btn_w - 9., 44.))
+                                },
+                            );
+                            if d.pending.is_none()
+                                && (send.clicked()
+                                    || url.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
+                            {
+                                self.msg = if d.socket.active() {
+                                    d.socket.toggle(String::new(), self.settings.network)
+                                } else if ws {
+                                    d.merged(self.lib.active_env()).and_then(|env| {
+                                        let url = rustman_core::template::substitute(
+                                            d.req.url.trim(),
+                                            Some(&env),
+                                        );
+                                        d.socket.toggle(url, self.settings.network)
+                                    })
+                                } else if grpc && (d.grpc.streaming() || grpc_kind.is_streaming()) {
+                                    let req = d.prepare();
+                                    let env = d.merged(self.lib.active_env());
+                                    match (req, env) {
+                                        (Ok(r), Ok(e)) => {
+                                            d.grpc.toggle_stream(r, Some(e), self.settings.network)
+                                        }
+                                        (Err(e), _) | (_, Err(e)) => Err(e),
+                                    }
+                                } else if grpc {
+                                    d.send_grpc_unary(self.lib.active_env(), &self.settings)
+                                } else {
+                                    d.send_configured(self.lib.active_env(), &self.settings)
+                                }
+                                .err()
+                                .unwrap_or_default();
                             }
-                            .err()
-                            .unwrap_or_default();
-                        }
-                    });
+                        });
+                    }
                     let h = ui.available_height();
                     let across = self.settings.columns(ui.available_width());
                     if ws {
-                        live::socket(ui, d, h);
+                        live::socket(ui, &mut self.tabs[self.active], h);
+                    } else if grpc {
+                        self.show_grpc_workspace(ui, h);
                     } else if across {
-                        if request::split_panels(ui, d, h, &mut self.settings.split)
-                            && let Err(e) = self.settings.save(&self.lib.db)
+                        if request::split_panels(
+                            ui,
+                            &mut self.tabs[self.active],
+                            h,
+                            &mut self.settings.split,
+                        ) && let Err(e) = self.settings.save(&self.lib.db)
                         {
                             self.msg = e;
                         }
                     } else {
                         ScrollArea::vertical().id_salt("stack").show(ui, |ui| {
                             let each = ((h - 10.) / 2.).max(240.);
+                            let d = &mut self.tabs[self.active];
                             request::request(ui, d, each);
                             response::show(ui, d, each);
                         });
@@ -641,6 +700,28 @@ impl App {
             return;
         };
         d.files.pick = None;
+        if id == grpc_ui::PROTO_PICK_MARKER {
+            match value {
+                Err(e) => d.grpc.proto_error = e,
+                Ok(None) => {}
+                Ok(Some((name, _, data))) => {
+                    match crate::grpc::Schema::from_descriptor_or_proto(&name, &data) {
+                        Ok(schema) => {
+                            d.grpc.proto_name = name;
+                            if let Ok(text) = String::from_utf8(data) {
+                                d.grpc.proto_text = text;
+                            }
+                            d.grpc.apply_schema(schema, &mut d.req.url);
+                            d.grpc.proto_error.clear();
+                            d.grpc.show_proto_modal = false;
+                            self.msg = "Skema gRPC berhasil dimuat.".into();
+                        }
+                        Err(e) => d.grpc.proto_error = e,
+                    }
+                }
+            }
+            return;
+        }
         self.msg = match value {
             Err(e) => e,
             Ok(None) => "Pemilihan file dibatalkan.".into(),

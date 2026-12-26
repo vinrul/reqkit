@@ -40,6 +40,7 @@ reqkit/
 - **HTTP & GraphQL Client**: GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS, JSON, teks, GraphQL (+ variabel), form URL-encoded & multipart file upload.
 - **Autentikasi**: Bearer, Basic, API Key (header/query), Cookie, dan JWT HS256.
 - **WebSocket**: Koneksi `ws://` / `wss://` dengan log pesan dan kirim teks interaktif.
+- **gRPC Client (`grpc://` & `grpcs://`)**: Unary, Server Streaming, Client Streaming, dan Bidirectional Streaming (pure-Rust HTTP/2 + TLS), mendukung **Server Reflection (`v1`/`v1alpha`)**, impor file `.proto` / `.binpb` tanpa `protoc`, editor JSON dinamis + contoh payload otomatis, metadata, auth, dan trailers.
 - **Collection Runner**: Eksekusi berurutan per koleksi/folder dengan iterasi, jeda, penyaringan gagal, dan ekspor laporan JSON/CSV.
 - **Skrip Pra-request & Tes**: Skrip per request dan skrip global (opt-in) menggunakan `rustman-engine`.
 - **Impor & Ekspor**: Postman v2, Rustman JSON, OpenAPI 3 / Swagger 2, Bruno, cURL, dan HTTPie.

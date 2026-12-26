@@ -328,6 +328,7 @@ impl Library {
 pub struct Draft {
     pub edits: crate::edits::Edits,
     pub socket: crate::socket::Socket,
+    pub grpc: crate::grpc::GrpcState,
     pub testing: bool,
     pub trusted: bool,
     pub console: bool,
@@ -386,6 +387,7 @@ impl Draft {
         Self {
             edits: Default::default(),
             socket: Default::default(),
+            grpc: Default::default(),
             testing: false,
             console: false,
             trusted: req.pre_request_script.trim().is_empty() && req.test_script.trim().is_empty(),
@@ -411,7 +413,7 @@ impl Draft {
         r.headers = pairs(&self.headers, ':')?;
         r.params = sync_params_from_url(&r.url, &[]);
         r.params.extend(pairs(&self.params, '=')?);
-        if r.body_type == BodyType::None {
+        if r.body_type == BodyType::None && !crate::grpc::is_grpc(&r.url) {
             r.body.clear()
         }
         if r.body_type != BodyType::GraphQL {
@@ -436,7 +438,7 @@ impl Draft {
         let mut reference = stored.clone();
         crate::forms::normalize(&mut reference);
         crate::forms::strip_private(&mut reference);
-        if reference.body_type == BodyType::None {
+        if reference.body_type == BodyType::None && !crate::grpc::is_grpc(&reference.url) {
             reference.body.clear();
         }
         if reference.body_type != BodyType::GraphQL {
@@ -553,6 +555,25 @@ impl Draft {
                 let _ = tx.send(exchange(request, env, network, scripts));
             })
             .map_err(|e| e.to_string())?;
+        self.result = None;
+        self.viewer = Default::default();
+        self.raw = false;
+        self.show_headers = false;
+        self.sent = Some(sent);
+        self.pending = Some(rx);
+        Ok(())
+    }
+    pub fn send_grpc_unary(
+        &mut self,
+        active: Option<&AppEnvironment>,
+        settings: &Settings,
+    ) -> Result<(), String> {
+        let mut request = self.prepare()?;
+        request.body_type = BodyType::Json;
+        let env = self.merged(active)?;
+        let sent = (crate::workspace::sanitized(&request), Instant::now());
+        let rx = self.grpc.start_unary(request, Some(env), settings)?;
+        self.console = false;
         self.result = None;
         self.viewer = Default::default();
         self.raw = false;

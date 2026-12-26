@@ -3,6 +3,7 @@
 mod edits;
 mod engine;
 mod forms;
+mod grpc;
 mod runner;
 mod settings;
 mod socket;
