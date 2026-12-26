@@ -1,6 +1,7 @@
 use super::*;
 use crate::settings::Theme;
 use std::cell::Cell;
+
 #[derive(Clone, Copy)]
 pub(super) struct Colors {
     pub bg: Color32,
@@ -16,9 +17,11 @@ pub(super) struct Colors {
     pub orange: Color32,
     pub light: bool,
 }
+
 fn rgb(n: u32) -> Color32 {
     Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
 }
+
 pub(super) fn palette(t: Theme) -> Colors {
     use Theme::*;
     let [bg, panel, edge, accent, text, dim, green] = match t {
@@ -58,11 +61,16 @@ pub(super) fn palette(t: Theme) -> Colors {
         blue: rgb(if light { 0x08679c } else { 0x70caff }),
     }
 }
+
 // UI and native editor requests are drawn on the same render thread.
-thread_local! {static CURRENT:Cell<Colors>=Cell::new(palette(Theme::default()));}
+thread_local! {
+    static CURRENT: Cell<Colors> = Cell::new(palette(Theme::default()));
+}
+
 pub(super) fn colors() -> Colors {
     CURRENT.get()
 }
+
 pub(super) fn apply(ctx: &Context, t: Theme) {
     let c = palette(t);
     CURRENT.set(c);
@@ -71,25 +79,80 @@ pub(super) fn apply(ctx: &Context, t: Theme) {
         return;
     }
     ctx.data_mut(|d| d.insert_temp(key, t));
+
     let mut v = if c.light {
         Visuals::light()
     } else {
         Visuals::dark()
     };
+    let radius = CornerRadius::same(8);
+    let surface_hover = c
+        .panel
+        .lerp_to_gamma(c.accent, if c.light { 0.10 } else { 0.14 });
+    let surface_active = c
+        .panel
+        .lerp_to_gamma(c.accent, if c.light { 0.18 } else { 0.24 });
+
     v.panel_fill = c.bg;
     v.window_fill = c.panel;
+    v.window_corner_radius = CornerRadius::same(14);
+    v.window_stroke = Stroke::new(1_f32, c.edge);
+    v.window_shadow = epaint::Shadow {
+        offset: [0, 8],
+        blur: 24,
+        spread: 0,
+        color: Color32::from_black_alpha(if c.light { 36 } else { 110 }),
+    };
+    v.popup_shadow = epaint::Shadow {
+        offset: [0, 4],
+        blur: 14,
+        spread: 0,
+        color: Color32::from_black_alpha(if c.light { 28 } else { 90 }),
+    };
+
     v.extreme_bg_color = c.bg;
     v.faint_bg_color = c.panel;
-    v.selection.bg_fill = c.panel.lerp_to_gamma(c.accent, 0.27);
-    v.selection.stroke = Stroke::new(1_f32, c.accent);
+    v.selection.bg_fill = c.panel.lerp_to_gamma(c.accent, 0.24);
+    v.selection.stroke = Stroke::new(1.5_f32, c.accent);
+
+    v.widgets.noninteractive.corner_radius = radius;
     v.widgets.noninteractive.fg_stroke.color = c.text;
-    v.widgets.inactive.fg_stroke.color = c.text;
-    v.widgets.inactive.weak_bg_fill = c.panel.lerp_to_gamma(c.edge, 0.55);
-    v.widgets.inactive.bg_stroke = Stroke::new(1_f32, c.edge);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, c.edge);
+
+    v.widgets.inactive.corner_radius = radius;
+    v.widgets.inactive.fg_stroke.color = c.text;
+    v.widgets.inactive.weak_bg_fill = c
+        .panel
+        .lerp_to_gamma(c.edge, if c.light { 0.22 } else { 0.42 });
+    v.widgets.inactive.bg_fill = c
+        .panel
+        .lerp_to_gamma(c.edge, if c.light { 0.22 } else { 0.42 });
+    v.widgets.inactive.bg_stroke = Stroke::new(1_f32, c.edge);
+
+    v.widgets.hovered.corner_radius = radius;
+    v.widgets.hovered.fg_stroke.color = c.text;
+    v.widgets.hovered.weak_bg_fill = surface_hover;
+    v.widgets.hovered.bg_fill = surface_hover;
+    v.widgets.hovered.bg_stroke = Stroke::new(1_f32, c.accent.gamma_multiply(0.7));
+    v.widgets.hovered.expansion = 0.0;
+
+    v.widgets.active.corner_radius = radius;
+    v.widgets.active.fg_stroke.color = c.text;
+    v.widgets.active.weak_bg_fill = surface_active;
+    v.widgets.active.bg_fill = surface_active;
+    v.widgets.active.bg_stroke = Stroke::new(1.5_f32, c.accent);
+    v.widgets.active.expansion = 0.0;
+
+    v.widgets.open.corner_radius = radius;
+    v.widgets.open.fg_stroke.color = c.text;
+    v.widgets.open.weak_bg_fill = surface_hover;
+    v.widgets.open.bg_fill = surface_hover;
+    v.widgets.open.bg_stroke = Stroke::new(1_f32, c.accent);
+
     v.hyperlink_color = c.accent;
-    ctx.set_visuals(v)
+    ctx.set_visuals(v);
 }
+
 #[cfg(target_os = "android")]
 pub(crate) fn editor_colors() -> [i32; 7] {
     let c = colors();

@@ -2,29 +2,35 @@ use super::*;
 
 impl App {
     pub(super) fn methods(&mut self, ctx: &Context) {
+        let mut close = false;
         let modal = Modal::new(Id::new("methods")).show(ctx, |ui| {
-            ui.set_width(432.);
-            ui.heading("Metode HTTP");
-            ui.separator();
+            ui.set_width((ctx.screen_rect().width() - 48.).min(440.));
+            if modal_header(ui, "Metode HTTP", true) {
+                close = true;
+            }
             let current = &mut self.tabs[self.active].req.method;
+            let cell_w = ((ui.available_width() - 16.) / 3.).max(96.);
             for row in HttpMethod::all().chunks(3) {
                 ui.horizontal(|ui| {
                     for m in row {
                         let button =
                             Button::new(RichText::new(m.as_str()).strong().color(method_color(m)))
-                                .selected(current == m);
-                        if ui.add_sized([138., 48.], button).clicked() {
+                                .selected(current == m)
+                                .corner_radius(8);
+                        if ui.add_sized([cell_w, 48.], button).clicked() {
                             *current = m.clone();
-                            self.dialog = 0;
+                            close = true;
                         }
                     }
                 });
             }
-            if ui.button("Tutup").clicked() {
-                self.dialog = 0;
-            }
+            modal_footer(ui, |ui| {
+                if ui.add(secondary("Tutup")).clicked() {
+                    close = true;
+                }
+            });
         });
-        if modal.backdrop_response.clicked() {
+        if close || modal.backdrop_response.clicked() {
             self.dialog = 0;
         }
     }
@@ -33,50 +39,66 @@ impl App {
         let collection = matches!(self.dialog, 6 | 8);
         let rename = self.dialog >= 8;
         let kind = if collection { "koleksi" } else { "permintaan" };
+        let mut cancel = false;
+
         let modal = Modal::new(Id::new(("manage", self.dialog))).show(ctx, |ui| {
-            ui.set_width(420.);
+            let width = (ctx.screen_rect().width() - 48.).min(440.);
+            ui.set_width(width);
             if rename {
-                ui.heading(format!("Ubah nama {kind}"));
+                if modal_header(ui, &format!("Ubah nama {kind}"), true) {
+                    cancel = true;
+                }
                 edit(ui, &mut self.new_name, "Nama baru");
-                if ui.add(primary("Simpan")).clicked() {
-                    let name = self.new_name.trim();
-                    let result = if collection {
-                        self.lib.rename_collection(&self.item_id, name)
-                    } else {
-                        self.lib.rename_request(&self.item_id, name)
-                    };
-                    match result {
-                        Ok(()) => {
-                            if !collection {
-                                for d in &mut self.tabs {
-                                    if d.req.id == self.item_id {
-                                        d.req.name = name.into();
+                if !self.name_error.is_empty() {
+                    ui.colored_label(colors().fail, &self.name_error);
+                }
+                modal_footer(ui, |ui| {
+                    if ui.add(primary("Simpan")).clicked() {
+                        let name = self.new_name.trim();
+                        let result = if collection {
+                            self.lib.rename_collection(&self.item_id, name)
+                        } else {
+                            self.lib.rename_request(&self.item_id, name)
+                        };
+                        match result {
+                            Ok(()) => {
+                                if !collection {
+                                    for d in &mut self.tabs {
+                                        if d.req.id == self.item_id {
+                                            d.req.name = name.into();
+                                        }
                                     }
                                 }
+                                self.search.clear();
+                                self.msg = format!("Nama {kind} diubah menjadi {name}");
+                                self.dialog = self.previous;
                             }
-                            self.search.clear();
-                            self.msg = format!("Nama {kind} diubah menjadi {name}");
-                            self.dialog = self.previous;
+                            Err(e) => self.name_error = e,
                         }
-                        Err(e) => self.name_error = e,
                     }
-                }
+                    if ui.add(secondary("Batal")).clicked() {
+                        cancel = true;
+                    }
+                });
             } else {
-                ui.heading(format!("Kelola {kind}"));
-                ui.add(Label::new(&self.new_name).truncate());
-                ui.separator();
+                if modal_header(ui, &format!("Kelola {kind}"), true) {
+                    cancel = true;
+                }
+                ui.add(Label::new(RichText::new(&self.new_name).color(colors().dim)).truncate());
+                ui.add_space(4.);
                 ScrollArea::vertical()
-                    .max_height((ctx.screen_rect().height() - 190.).max(150.))
+                    .max_height((ctx.screen_rect().height() - 220.).max(150.))
                     .show(ui, |ui| {
+                        let full = ui.available_width();
                         if collection {
                             if ui
-                                .add_sized([420., 44.], primary("+ Permintaan baru"))
+                                .add_sized([full, 44.], primary("+ Permintaan baru"))
                                 .clicked()
                             {
                                 self.start_placement(Mode::New);
                             }
                             if ui
-                                .add_sized([420., 44.], Button::new("Collection Runner"))
+                                .add_sized([full, 44.], Button::new("Collection Runner"))
                                 .clicked()
                             {
                                 self.open_runner();
@@ -86,11 +108,12 @@ impl App {
                                 && total > 1
                             {
                                 let id = self.item_id.clone();
+                                let half = ((full - 8.) / 2.).max(120.);
                                 ui.horizontal(|ui| {
                                     if ui
                                         .add_enabled(
                                             pos > 0,
-                                            Button::new("↑ Naikkan").min_size(vec2(206., 44.)),
+                                            Button::new("↑ Naikkan").min_size(vec2(half, 44.)),
                                         )
                                         .clicked()
                                     {
@@ -99,7 +122,7 @@ impl App {
                                     if ui
                                         .add_enabled(
                                             pos + 1 < total,
-                                            Button::new("↓ Turunkan").min_size(vec2(206., 44.)),
+                                            Button::new("↓ Turunkan").min_size(vec2(half, 44.)),
                                         )
                                         .clicked()
                                     {
@@ -108,20 +131,20 @@ impl App {
                                 });
                             }
                             if ui
-                                .add_sized([420., 44.], Button::new("Pindahkan ke…"))
+                                .add_sized([full, 44.], Button::new("Pindahkan ke…"))
                                 .clicked()
                             {
                                 self.start_placement(Mode::Move);
                             }
                             if ui
-                                .add_sized([420., 44.], Button::new("Salin ke…"))
+                                .add_sized([full, 44.], Button::new("Salin ke…"))
                                 .clicked()
                             {
                                 self.start_placement(Mode::Copy);
                             }
                         }
                         if ui
-                            .add_sized([420., 44.], Button::new("Ubah nama"))
+                            .add_sized([full, 44.], Button::new("Ubah nama"))
                             .clicked()
                         {
                             self.dialog += 2;
@@ -131,7 +154,7 @@ impl App {
                         } else {
                             "Duplikat permintaan"
                         };
-                        if ui.add_sized([420., 44.], Button::new(label)).clicked() {
+                        if ui.add_sized([full, 44.], Button::new(label)).clicked() {
                             let result = if collection {
                                 self.lib.duplicate_collection(&self.item_id)
                             } else {
@@ -147,7 +170,7 @@ impl App {
                             }
                         }
                         if collection {
-                            if ui.add_sized([420., 44.], Button::new("+ Folder")).clicked() {
+                            if ui.add_sized([full, 44.], Button::new("+ Folder")).clicked() {
                                 self.ws.parent = self.item_id.clone();
                                 self.new_name.clear();
                                 self.dialog = 17;
@@ -157,40 +180,31 @@ impl App {
                                     self.lib.collection = c.clone();
                                 }
                             }
-                            if ui
-                                .add_sized(
-                                    [420., 44.],
-                                    Button::new(
-                                        RichText::new("Hapus koleksi").color(colors().fail),
-                                    ),
-                                )
-                                .clicked()
-                            {
+                            ui.add_space(4.);
+                            if ui.add_sized([full, 44.], danger("Hapus koleksi")).clicked() {
                                 self.dialog = 16;
                             }
-                        }
-                        if !collection
-                            && ui
-                                .add_sized(
-                                    [420., 44.],
-                                    Button::new(
-                                        RichText::new("Hapus permintaan").color(colors().fail),
-                                    ),
-                                )
+                        } else {
+                            ui.add_space(4.);
+                            if ui
+                                .add_sized([full, 44.], danger("Hapus permintaan"))
                                 .clicked()
-                        {
-                            self.dialog = 4;
+                            {
+                                self.dialog = 4;
+                            }
                         }
                     });
-            }
-            if !self.name_error.is_empty() {
-                ui.colored_label(colors().fail, &self.name_error);
-            }
-            if ui.button("Batal").clicked() {
-                self.dialog = self.previous;
+                if !self.name_error.is_empty() {
+                    ui.colored_label(colors().fail, &self.name_error);
+                }
+                modal_footer(ui, |ui| {
+                    if ui.add(secondary("Tutup")).clicked() {
+                        cancel = true;
+                    }
+                });
             }
         });
-        if modal.backdrop_response.clicked() {
+        if cancel || modal.backdrop_response.clicked() {
             self.dialog = self.previous;
         }
     }
@@ -223,74 +237,77 @@ impl App {
         if self.dialog == 0 {
             return;
         }
-        let w = (ctx.screen_rect().width() - 42.).min(580.);
-        let title = match self.dialog {
+
+        let which = self.dialog;
+        let w = (ctx.screen_rect().width() - 48.).min(540.);
+        let title = match which {
             1 => "Simpan permintaan",
             3 => "Koleksi",
             5 => "Buat koleksi",
-            _ => "Hapus dari koleksi?",
+            _ => "Hapus permintaan?",
         };
-        Window::new(title)
-            .id(Id::new("modal"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(w)
-            .show(ctx, |ui| {
-                ui.set_width(w);
-                match self.dialog {
-                    1 => {
-                        ui.label("Koleksi tujuan");
-                        ui.horizontal(|ui| {
-                            let name = self
-                                .lib
-                                .collections
-                                .iter()
-                                .find(|c| c.id == self.target)
-                                .map(|c| c.name.as_str())
-                                .unwrap_or_default();
-                            ComboBox::from_id_salt("save_to")
-                                .width(w - 130.)
-                                .selected_text(name)
-                                .show_ui(ui, |ui| {
-                                    for c in &self.lib.collections {
-                                        ui.selectable_value(
-                                            &mut self.target,
-                                            c.id.clone(),
-                                            &c.name,
-                                        );
-                                    }
-                                });
-                            if ui.button("+ Koleksi").clicked() {
-                                self.new_collection();
-                            }
-                        });
-                        let folders = self.lib.folders(&self.target);
-                        if !folders
+        let mut cancel = false;
+
+        let modal = Modal::new(Id::new(("modal", which))).show(ctx, |ui| {
+            ui.set_width(w);
+            if modal_header(ui, title, true) {
+                cancel = true;
+            }
+            match which {
+                1 => {
+                    ui.strong("Koleksi tujuan");
+                    ui.horizontal(|ui| {
+                        let name = self
+                            .lib
+                            .collections
                             .iter()
-                            .any(|(id, _)| Some(id) == self.ws.group.as_ref())
-                        {
-                            self.ws.group = None;
+                            .find(|c| c.id == self.target)
+                            .map(|c| c.name.as_str())
+                            .unwrap_or_default();
+                        ComboBox::from_id_salt("save_to")
+                            .width((ui.available_width() - 122.).max(140.))
+                            .selected_text(name)
+                            .show_ui(ui, |ui| {
+                                for c in &self.lib.collections {
+                                    ui.selectable_value(&mut self.target, c.id.clone(), &c.name);
+                                }
+                            });
+                        if ui.button("+ Koleksi").clicked() {
+                            self.new_collection();
                         }
-                        if !folders.is_empty() {
-                            let label = folders
-                                .iter()
-                                .find(|(id, _)| Some(id) == self.ws.group.as_ref())
-                                .map(|(_, s)| s.as_str())
-                                .unwrap_or("Tanpa folder");
-                            ComboBox::from_id_salt("save_folder")
-                                .width(w - 10.)
-                                .selected_text(label)
-                                .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut self.ws.group, None, "Tanpa folder");
-                                    for (id, path) in folders {
-                                        ui.selectable_value(&mut self.ws.group, Some(id), path);
-                                    }
-                                });
-                        }
-                        let d = &mut self.tabs[self.active];
-                        edit(ui, &mut d.req.name, "Nama permintaan");
-                        ui.label("SQLite lokal tanpa enkripsi. Periksa URL, parameter, header dan body. Kredensial umum disaring.");
+                    });
+                    let folders = self.lib.folders(&self.target);
+                    if !folders
+                        .iter()
+                        .any(|(id, _)| Some(id) == self.ws.group.as_ref())
+                    {
+                        self.ws.group = None;
+                    }
+                    if !folders.is_empty() {
+                        ui.strong("Folder tujuan");
+                        let label = folders
+                            .iter()
+                            .find(|(id, _)| Some(id) == self.ws.group.as_ref())
+                            .map(|(_, s)| s.as_str())
+                            .unwrap_or("Tanpa folder");
+                        ComboBox::from_id_salt("save_folder")
+                            .width(ui.available_width() - 8.)
+                            .selected_text(label)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.ws.group, None, "Tanpa folder");
+                                for (id, path) in folders {
+                                    ui.selectable_value(&mut self.ws.group, Some(id), path);
+                                }
+                            });
+                    }
+                    ui.strong("Nama permintaan");
+                    let d = &mut self.tabs[self.active];
+                    edit(ui, &mut d.req.name, "Nama permintaan");
+                    ui.colored_label(
+                        colors().dim,
+                        "SQLite lokal tanpa enkripsi. Periksa URL, parameter, header dan body. Kredensial umum disaring.",
+                    );
+                    modal_footer(ui, |ui| {
                         if ui.add(primary("Simpan")).clicked() {
                             match d.prepare().and_then(|mut r| {
                                 r.collection_id = self.target.clone();
@@ -324,13 +341,26 @@ impl App {
                                 }
                             }
                         }
-                    }
-                    3 => self.library(ui),
-                    5 => {
-                        edit(ui, &mut self.new_name, "Nama koleksi");
-                        if !self.name_error.is_empty() {
-                            ui.colored_label(colors().fail, &self.name_error);
+                        if ui.add(secondary("Batal")).clicked() {
+                            cancel = true;
                         }
+                    });
+                }
+                3 => {
+                    self.library(ui);
+                    modal_footer(ui, |ui| {
+                        if ui.add(secondary("Tutup")).clicked() {
+                            cancel = true;
+                        }
+                    });
+                }
+                5 => {
+                    ui.strong("Nama koleksi");
+                    edit(ui, &mut self.new_name, "Masukkan nama koleksi");
+                    if !self.name_error.is_empty() {
+                        ui.colored_label(colors().fail, &self.name_error);
+                    }
+                    modal_footer(ui, |ui| {
                         if ui.add(primary("Buat koleksi")).clicked() {
                             match self.lib.create(&self.new_name) {
                                 Ok(()) => {
@@ -343,21 +373,32 @@ impl App {
                                 Err(e) => self.name_error = e,
                             }
                         }
-                    }
-                    _ => {
-                        if ui
-                            .button(RichText::new("Hapus").color(colors().fail))
-                            .clicked()
-                        {
+                        if ui.add(secondary("Batal")).clicked() {
+                            cancel = true;
+                        }
+                    });
+                }
+                _ => {
+                    ui.label(format!(
+                        "Permintaan “{}” akan dihapus dari koleksi. Tab terbuka tetap bisa disimpan ulang jika diperlukan.",
+                        self.new_name
+                    ));
+                    modal_footer(ui, |ui| {
+                        if ui.add(danger("Hapus")).clicked() {
                             self.msg = self.lib.remove(&self.item_id).err().unwrap_or_default();
                             self.dialog = 0;
                         }
-                    }
+                        if ui.add(secondary("Batal")).clicked() {
+                            cancel = true;
+                        }
+                    });
                 }
-                if ui.button("Tutup").clicked() {
-                    self.dialog = if self.dialog == 5 { self.previous } else { 0 };
-                    self.transfer.clear();
-                }
-            });
+            }
+        });
+
+        if cancel || modal.backdrop_response.clicked() {
+            self.dialog = if which == 5 { self.previous } else { 0 };
+            self.transfer.clear();
+        }
     }
 }

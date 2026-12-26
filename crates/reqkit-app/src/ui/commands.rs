@@ -143,17 +143,26 @@ impl App {
     pub(super) fn commands_dialog(&mut self, ctx: &Context) {
         let size = ctx.screen_rect().size();
         let mut selected = None;
-        Modal::new(Id::new("commands")).show(ctx, |ui| {
+        let mut close = false;
+        let modal = Modal::new(Id::new("commands")).show(ctx, |ui| {
             ui.set_width((size.x - 52.).min(680.));
             ui.horizontal(|ui| {
-                ui.heading("Cari cepat");
+                ui.heading(RichText::new("Cari cepat").strong());
                 ui.colored_label(colors().dim, "Ctrl+K");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("Tutup").clicked() {
-                        self.dialog = 0
+                    if ui
+                        .add(
+                            Button::new(RichText::new("✕").size(15.).color(colors().dim))
+                                .frame(false)
+                                .min_size(vec2(36., 36.)),
+                        )
+                        .clicked()
+                    {
+                        close = true;
                     }
                 });
             });
+            ui.separator();
             ui.horizontal(|ui| {
                 let hint = "Cari perintah, tab, koleksi, request, atau riwayat";
                 let r = ui.add_sized(
@@ -195,6 +204,9 @@ impl App {
                     }
                 });
         });
+        if close || modal.backdrop_response.clicked() {
+            self.dialog = 0;
+        }
         if let Some(a) = selected {
             self.run_action(a, size.x >= 1100.);
             ctx.request_repaint()

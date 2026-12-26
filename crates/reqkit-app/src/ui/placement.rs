@@ -125,9 +125,10 @@ impl App {
                 Mode::Move=>("Pindahkan permintaan","Pindahkan"),
                 Mode::Copy=>("Salin permintaan","Salin"),
             };
-            ui.heading(title);
-            ui.separator();
-            ScrollArea::vertical().max_height((size.y-155.).max(140.)).show(ui,|ui|{
+            if modal_header(ui, title, true) {
+                cancel = true;
+            }
+            ScrollArea::vertical().max_height((size.y - 200.).max(140.)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 if d.mode==Mode::New{
                     edit(ui,&mut d.name,"Nama permintaan");
@@ -158,11 +159,12 @@ impl App {
                 }
                 if d.mode==Mode::New{ui.colored_label(colors().dim,"URL dan detail lainnya bisa diisi setelah dibuat.");}
             });
-            if !d.error.is_empty(){ui.colored_label(colors().fail,&d.error);}
-            ui.separator();
-            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                commit=ui.add(primary(action)).clicked();
-                cancel=ui.button("Batal").clicked();
+            if !d.error.is_empty() {
+                ui.colored_label(colors().fail, &d.error);
+            }
+            modal_footer(ui, |ui| {
+                commit = ui.add(primary(action)).clicked();
+                cancel = ui.add(secondary("Batal")).clicked();
             });
         });
         if cancel || modal.backdrop_response.clicked() {

@@ -4,7 +4,7 @@ use rustman_formats::import::{PastedCommand, classify_pasted_command};
 
 impl App {
     fn target_collection(&mut self, ui: &mut Ui) {
-        ui.label("Koleksi");
+        ui.strong("Koleksi");
         ComboBox::from_id_salt("transfer_target")
             .width(ui.available_width() - 10.)
             .selected_text(&self.lib.collection.name)
@@ -19,11 +19,13 @@ impl App {
                 }
             });
     }
+
     fn close_transfer(&mut self) {
         self.dialog = 0;
         self.transfer.clear();
         self.io = Default::default();
     }
+
     fn preview_import(&mut self, ui: &mut Ui) {
         let (label, out) = self.io.preview.as_ref().unwrap();
         let format = out
@@ -33,7 +35,7 @@ impl App {
             .filter(|_| *label == "URL")
             .map(|s| s.format.as_str())
             .unwrap_or(label);
-        ui.heading(format!("Pratinjau · {format}"));
+        ui.strong(format!("Pratinjau · {format}"));
         ScrollArea::vertical()
             .id_salt("preview")
             .max_height(152.)
@@ -73,8 +75,11 @@ impl App {
         if self.io.merge {
             self.target_collection(ui);
         }
-        ui.label("Data lama tidak ditimpa. Kredensial umum disaring dan file perlu dipilih ulang.");
-        ui.horizontal(|ui| {
+        ui.colored_label(
+            colors().dim,
+            "Data lama tidak ditimpa. Kredensial umum disaring dan file perlu dipilih ulang.",
+        );
+        modal_footer(ui, |ui| {
             if ui.add(primary("Impor sekarang")).clicked() {
                 let out = &self.io.preview.as_ref().unwrap().1;
                 match self.lib.apply_import(out, self.io.merge, self.io.envs) {
@@ -86,19 +91,23 @@ impl App {
                     Err(e) => self.io.error = e,
                 }
             }
-            if ui.button("Kembali").clicked() {
+            if ui.add(secondary("Kembali")).clicked() {
                 self.io.preview = None;
                 self.io.error.clear();
             }
         });
     }
+
     fn import_text(&mut self, ui: &mut Ui) {
-        ui.label("Postman v2, Rustman JSON, OpenAPI 3, Swagger 2, Bruno dan HTTPie");
+        ui.colored_label(
+            colors().dim,
+            "Postman v2, Rustman JSON, OpenAPI 3, Swagger 2, Bruno dan HTTPie",
+        );
         ui.horizontal_wrapped(|ui| {
             if ui.add(primary("Pilih file")).clicked() {
                 self.io.launch(64);
             }
-            if ui.button("Folder Bruno").clicked() {
+            if ui.add(secondary("Folder Bruno")).clicked() {
                 self.io.launch(128);
             }
         });
@@ -108,13 +117,13 @@ impl App {
             ui,
             &mut self.transfer,
             "Teks koleksi atau perintah",
-            (ui.ctx().screen_rect().height() - 380.).clamp(80., 175.),
+            (ui.ctx().screen_rect().height() - 400.).clamp(80., 175.),
         );
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Tempel").clicked() {
+            if ui.add(secondary("Tempel")).clicked() {
                 self.read_clipboard = true;
             }
-            if ui.button("Buka cURL / HTTPie").clicked() {
+            if ui.add(secondary("Buka cURL / HTTPie")).clicked() {
                 let text = self.transfer.trim();
                 if matches!(classify_pasted_command(text), PastedCommand::Other) {
                     self.io.error = "Masukkan perintah cURL atau HTTPie.".into();
@@ -130,27 +139,31 @@ impl App {
                     }
                 }
             }
-            if ui.button("Baca koleksi").clicked() {
+            if ui.add(primary("Baca koleksi")).clicked() {
                 let text = self.transfer.clone();
                 self.io.start(move || transfer::parse(&text));
             }
         });
     }
+
     fn import_url(&mut self, ui: &mut Ui) {
-        ui.label("URL dokumen JSON, YAML atau .bru");
+        ui.strong("URL dokumen JSON, YAML atau .bru");
         edit(ui, &mut self.io.url, "https://example.org/openapi.json");
-        ui.label(format!(
-            "Environment aktif · {}",
-            self.lib
-                .active_env()
-                .map_or("Tidak ada", |e| e.name.as_str())
-        ));
+        ui.colored_label(
+            colors().dim,
+            format!(
+                "Environment aktif · {}",
+                self.lib
+                    .active_env()
+                    .map_or("Tidak ada", |e| e.name.as_str())
+            ),
+        );
         let response = ui.add(
             TextEdit::singleline(&mut self.io.header)
                 .password(true)
                 .hint_text("Header opsional · Authorization: Bearer {{token}}")
                 .desired_width(f32::INFINITY)
-                .margin(10),
+                .margin(Margin::symmetric(12, 10)),
         );
         field(
             &response,
@@ -164,19 +177,22 @@ impl App {
             "Periksa alamat tujuan sebelum mengirim header. Batas dokumen 10 MiB.",
         );
         ui.horizontal(|ui| {
-            if ui.button("Tempel URL").clicked() {
+            if ui.add(secondary("Tempel URL")).clicked() {
                 self.read_clipboard = true;
             }
-            if ui.add(primary("Ambil dokumen")).clicked() {
-                let url = self.io.url.trim().to_owned();
-                let header = self.io.header.clone();
-                let env = self.lib.active_env().cloned();
-                let network = self.settings.network;
-                self.io
-                    .start(move || transfer::fetch_with(url, header, env, network));
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add(primary("Ambil dokumen")).clicked() {
+                    let url = self.io.url.trim().to_owned();
+                    let header = self.io.header.clone();
+                    let env = self.lib.active_env().cloned();
+                    let network = self.settings.network;
+                    self.io
+                        .start(move || transfer::fetch_with(url, header, env, network));
+                }
+            });
         });
     }
+
     fn generate(&self) -> Result<(String, String), String> {
         let base: String = self
             .lib
@@ -206,8 +222,9 @@ impl App {
         };
         Ok(data)
     }
+
     fn export_ui(&mut self, ui: &mut Ui) {
-        ui.label("Format ekspor");
+        ui.strong("Format ekspor");
         for (i, label) in [
             "Postman v2.1 · satu koleksi",
             "Rustman JSON · satu koleksi",
@@ -222,10 +239,16 @@ impl App {
         if self.io.format < 2 {
             self.target_collection(ui);
         }
-        ui.colored_label(colors().dim,"Kredensial umum disaring. Periksa URL, parameter dan body sebelum berbagi. File lampiran dan environment tidak disertakan.");
-        ui.horizontal_wrapped(|ui| {
-            let save = ui.add(primary("Simpan file")).clicked();
-            let copy = ui.button("Salin").clicked();
+        ui.colored_label(
+            colors().dim,
+            "Kredensial umum disaring. Periksa URL, parameter dan body sebelum berbagi. File lampiran dan environment tidak disertakan.",
+        );
+        ui.horizontal(|ui| {
+            let copy = ui.add(secondary("Salin")).clicked();
+            let mut save = false;
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                save = ui.add(primary("Simpan file")).clicked();
+            });
             if save || copy {
                 match self.generate() {
                     Ok((name, text)) if save => {
@@ -245,13 +268,18 @@ impl App {
             }
         });
     }
+
     pub(super) fn transfer_dialog(&mut self, ctx: &Context) {
         self.io.poll();
-        let body_h = (ctx.screen_rect().height() - 146.).clamp(135., 445.);
-        Modal::new(Id::new("transfer_dialog")).show(ctx, |ui| {
+        let body_h = (ctx.screen_rect().height() - 175.).clamp(135., 445.);
+        let can_close = !self.io.busy;
+        let mut close = false;
+
+        let modal = Modal::new(Id::new("transfer_dialog")).show(ctx, |ui| {
             ui.set_width((ctx.screen_rect().width() - 48.).min(610.));
-            ui.heading("Impor / Ekspor");
-            ui.separator();
+            if modal_header(ui, "Impor / Ekspor", can_close) {
+                close = true;
+            }
             ScrollArea::vertical()
                 .id_salt(("transfer_body", self.io.page, self.io.preview.is_some()))
                 .auto_shrink([false, false])
@@ -287,14 +315,20 @@ impl App {
                         ui.colored_label(colors().fail, &self.io.error);
                     }
                 });
-            if ui
-                .add_enabled(!self.io.busy, Button::new("Tutup"))
-                .clicked()
-            {
-                self.close_transfer();
+            if self.io.preview.is_none() {
+                modal_footer(ui, |ui| {
+                    if ui.add_enabled(can_close, secondary("Tutup")).clicked() {
+                        close = true;
+                    }
+                });
             }
         });
+
+        if can_close && (close || modal.backdrop_response.clicked()) {
+            self.close_transfer();
+        }
     }
+
     #[cfg(target_os = "android")]
     pub fn document_status(&mut self, code: i32, text: String) {
         self.io.busy = false;

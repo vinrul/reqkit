@@ -71,29 +71,28 @@ impl App {
     pub(super) fn runner_dialog(&mut self, ctx: &Context) {
         let size = ctx.screen_rect().size();
         self.runner.batch.poll();
-        Modal::new(Id::new("runner")).show(ctx, |ui| {
+        let can_close = !self.runner.batch.running() && !self.io.busy;
+        let mut close = false;
+
+        let modal = Modal::new(Id::new("runner")).show(ctx, |ui| {
             ui.set_width((size.x - 50.).min(870.));
-            ui.horizontal(|ui| {
-                ui.heading("Collection Runner");
-                if !self.runner.batch.running() && !self.io.busy {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Tutup").clicked() {
-                            self.dialog = 0;
-                            self.runner.entries.clear();
-                        }
-                    });
-                }
-            });
-            ui.separator();
+            if modal_header(ui, "Collection Runner", can_close) {
+                close = true;
+            }
             if self.runner.report {
                 self.runner_report_view(ui, size);
             } else {
                 self.runner_setup_view(ui, ctx, size);
             }
             if !self.runner.notice.is_empty() {
-                ui.label(&self.runner.notice);
+                ui.colored_label(colors().dim, &self.runner.notice);
             }
         });
+
+        if can_close && (close || modal.backdrop_response.clicked()) {
+            self.dialog = 0;
+            self.runner.entries.clear();
+        }
     }
 
     fn runner_report_view(&mut self, ui: &mut Ui, size: Vec2) {
@@ -117,13 +116,7 @@ impl App {
             ui.colored_label(colors().green, format!("Passed  {}", report.passed));
             ui.colored_label(colors().fail, format!("Failed  {}", report.failed));
             ui.checkbox(&mut state.failed_only, "Hanya gagal");
-            if running
-                && ui
-                    .add(Button::new(
-                        RichText::new("Stop").color(colors().fail).strong(),
-                    ))
-                    .clicked()
-            {
+            if running && ui.add(danger("Stop")).clicked() {
                 stop = true;
             }
         });
@@ -138,9 +131,10 @@ impl App {
         } else {
             "Selesai"
         };
-        ui.add(
-            ProgressBar::new(done as f32 / report.planned.max(1) as f32)
-                .text(format!("{done} / {}   ·   {status}", report.planned)),
+        modern_progress(
+            ui,
+            done as f32 / report.planned.max(1) as f32,
+            &format!("{done} / {}   ·   {status}", report.planned),
         );
         ui.separator();
 
@@ -149,7 +143,7 @@ impl App {
             .iter()
             .filter(|r| !state.failed_only || !r.passed)
             .collect();
-        let height = (size.y - 420.).clamp(74., 390.);
+        let height = (size.y - 430.).clamp(74., 380.);
         let widths = [
             68.,
             64.,
@@ -235,31 +229,35 @@ impl App {
             ui.colored_label(colors().fail, &batch.error);
         }
         if !running {
+            ui.add_space(4.);
             ui.separator();
+            ui.add_space(4.);
             ui.add_enabled_ui(!self.io.busy, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Atur ulang").clicked() {
+                ui.horizontal(|ui| {
+                    if ui.add(secondary("Atur ulang")).clicked() {
                         state.report = false;
                         state.notice.clear();
                     }
-                    for (csv, label, ext) in
-                        [(false, "Ekspor JSON", "json"), (true, "Ekspor CSV", "csv")]
-                    {
-                        if ui.add_enabled(done > 0, primary(label)).clicked() {
-                            match report.export(csv) {
-                                Ok(bytes) => {
-                                    let name = format!(
-                                        "ReqKit-Runner-{}.{ext}",
-                                        rustman_core::time::now_millis()
-                                    );
-                                    self.io.output = Some((name, bytes));
-                                    self.io.launch(256);
-                                    state.notice = "Pilih lokasi penyimpanan…".into();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        for (csv, label, ext) in
+                            [(true, "Ekspor CSV", "csv"), (false, "Ekspor JSON", "json")]
+                        {
+                            if ui.add_enabled(done > 0, primary(label)).clicked() {
+                                match report.export(csv) {
+                                    Ok(bytes) => {
+                                        let name = format!(
+                                            "ReqKit-Runner-{}.{ext}",
+                                            rustman_core::time::now_millis()
+                                        );
+                                        self.io.output = Some((name, bytes));
+                                        self.io.launch(256);
+                                        state.notice = "Pilih lokasi penyimpanan…".into();
+                                    }
+                                    Err(e) => state.notice = e,
                                 }
-                                Err(e) => state.notice = e,
                             }
                         }
-                    }
+                    });
                 });
             });
         }
@@ -280,28 +278,33 @@ impl App {
                 state.notice.clear();
             }
         });
-        ui.label(
+        ui.colored_label(
+            colors().dim,
             "Versi tersimpan dijalankan sesuai urutan daftar. Periksa tujuan dan metode sebelum mulai.",
         );
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().slider_width = 125.;
-            ui.label("Iterasi");
-            if ui.small_button("−").clicked() {
-                state.iterations = state.iterations.saturating_sub(1).max(1);
-            }
-            ui.add(Slider::new(&mut state.iterations, 1..=100).logarithmic(true));
-            if ui.small_button("+").clicked() {
-                state.iterations = (state.iterations + 1).min(100);
-            }
-            ui.add_space(12.);
-            ui.label("Jeda");
-            ui.add(
-                Slider::new(&mut state.delay, 0..=60000)
-                    .logarithmic(true)
-                    .smallest_positive(10.)
-                    .suffix(" ms"),
-            );
+
+        ui.columns(2, |cols| {
+            cols[0].horizontal(|ui| {
+                ui.strong("Iterasi");
+                if ui
+                    .add_sized([34., 32.], Button::new("−").corner_radius(7))
+                    .clicked()
+                {
+                    state.iterations = state.iterations.saturating_sub(1).max(1);
+                }
+                if ui
+                    .add_sized([34., 32.], Button::new("+").corner_radius(7))
+                    .clicked()
+                {
+                    state.iterations = (state.iterations + 1).min(100);
+                }
+            });
+            modern_slider(&mut cols[0], &mut state.iterations, 1..=100, "×", true);
+
+            cols[1].strong("Jeda antar-request");
+            modern_slider(&mut cols[1], &mut state.delay, 0..=60000, " ms", true);
         });
+
         ui.horizontal_wrapped(|ui| {
             for (title, value) in [("Pilih semua", true), ("Kosongkan", false)] {
                 if ui.button(title).clicked() {
@@ -320,7 +323,7 @@ impl App {
             .iter()
             .any(|r| r.selected && runner::has_scripts(&r.req));
         let extra = if scripted { 48. } else { 0. } + if self.settings.enabled { 30. } else { 0. };
-        let height = (size.y - 410. - extra).clamp(82., 355.);
+        let height = (size.y - 455. - extra).clamp(82., 340.);
 
         ScrollArea::vertical()
             .id_salt("plan")
@@ -359,9 +362,8 @@ impl App {
             });
 
         if state.entries.is_empty() {
-            ui.label("Koleksi belum berisi permintaan.");
+            ui.colored_label(colors().dim, "Koleksi belum berisi permintaan.");
         }
-        ui.separator();
         if scripted {
             ui.checkbox(
                 &mut state.approved,
@@ -372,36 +374,10 @@ impl App {
             ui.colored_label(colors().accent, "Skrip global aktif");
         }
         let total = selected * state.iterations as usize;
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    total > 0 && total <= 10000 && (!scripted || state.approved),
-                    primary("Mulai"),
-                )
-                .clicked()
-            {
-                let plan = Plan {
-                    collection: state.collection.clone(),
-                    requests: state
-                        .entries
-                        .iter()
-                        .filter(|e| e.selected)
-                        .map(|e| e.req.clone())
-                        .collect(),
-                    iterations: state.iterations,
-                    delay_ms: state.delay,
-                    approved: state.approved,
-                };
-                match state.batch.start(plan, env, &self.settings) {
-                    Ok(()) => {
-                        state.report = true;
-                        state.failed_only = false;
-                        state.notice.clear();
-                        ctx.request_repaint();
-                    }
-                    Err(e) => state.notice = e,
-                }
-            }
+        ui.add_space(4.);
+        ui.separator();
+        ui.add_space(4.);
+        ui.horizontal(|ui| {
             ui.label(format!(
                 "{selected} request × {} = {total} eksekusi",
                 state.iterations
@@ -409,6 +385,37 @@ impl App {
             if total > 10000 {
                 ui.colored_label(colors().fail, "Maksimal 10.000 eksekusi");
             }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add_enabled(
+                        total > 0 && total <= 10000 && (!scripted || state.approved),
+                        primary("Mulai"),
+                    )
+                    .clicked()
+                {
+                    let plan = Plan {
+                        collection: state.collection.clone(),
+                        requests: state
+                            .entries
+                            .iter()
+                            .filter(|e| e.selected)
+                            .map(|e| e.req.clone())
+                            .collect(),
+                        iterations: state.iterations,
+                        delay_ms: state.delay,
+                        approved: state.approved,
+                    };
+                    match state.batch.start(plan, env, &self.settings) {
+                        Ok(()) => {
+                            state.report = true;
+                            state.failed_only = false;
+                            state.notice.clear();
+                            ctx.request_repaint();
+                        }
+                        Err(e) => state.notice = e,
+                    }
+                }
+            });
         });
     }
 
