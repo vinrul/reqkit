@@ -13,6 +13,8 @@ pub struct Socket {
     pub lines: VecDeque<String>,
     pub connected: bool,
     pub variables: bool,
+    pub json_mode: bool,
+    pub pretty_log: bool,
     link: Option<WsLink>,
 }
 impl Socket {
@@ -66,16 +68,20 @@ impl Socket {
         Ok(())
     }
     pub fn send(&mut self) {
+        let payload = self.input.clone();
+        self.send_text(payload);
+    }
+    pub fn send_text(&mut self, payload: String) {
         if !self.connected {
             return;
         }
         if let Some((tx, _)) = &self.link {
-            if tx.try_send(self.input.clone()).is_err() {
+            if tx.try_send(payload.clone()).is_err() {
                 self.record("Pesan gagal masuk antrean".into());
                 return;
             }
-            let mut preview = self.input.chars().take(4096).collect::<String>();
-            if preview.len() < self.input.len() {
+            let mut preview = payload.chars().take(4096).collect::<String>();
+            if preview.len() < payload.len() {
                 preview.push('…')
             }
             self.record(format!("KIRIM   {preview}"));

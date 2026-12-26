@@ -212,8 +212,9 @@ pub fn show(ui: &mut Ui, v: &mut Viewer, text: &str, mode: u8, h: f32, page_copy
 pub fn json_body(ui: &mut Ui, text: &mut String, h: f32) {
     let inner = Frame::new()
         .fill(colors().bg)
-        .inner_margin(9)
-        .corner_radius(5)
+        .stroke(Stroke::new(1_f32, colors().edge))
+        .inner_margin(10)
+        .corner_radius(8)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.set_min_height((h - 28.).max(60.));

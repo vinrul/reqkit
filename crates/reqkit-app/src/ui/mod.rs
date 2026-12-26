@@ -653,7 +653,8 @@ impl App {
                     let h = ui.available_height();
                     let across = self.settings.columns(ui.available_width());
                     if ws {
-                        live::socket(ui, &mut self.tabs[self.active], h);
+                        let active_env = self.lib.active_env();
+                        live::socket(ui, &mut self.tabs[self.active], active_env, h);
                     } else if grpc {
                         self.show_grpc_workspace(ui, h);
                     } else if across {
