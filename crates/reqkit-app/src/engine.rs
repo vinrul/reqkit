@@ -29,6 +29,7 @@ pub enum Placement<'a> {
     Copy(&'a str),
 }
 pub struct Library {
+    pub(crate) dir: std::path::PathBuf,
     pub(crate) db: store::Connection,
     pub groups: Vec<rustman_core::domain::group::Group>,
     pub envs: Vec<AppEnvironment>,
@@ -47,6 +48,7 @@ impl Library {
             collections.push(c);
         }
         let mut lib = Self {
+            dir: path.to_path_buf(),
             envs: store::get_environments(&db)?,
             groups: vec![],
             db,
@@ -154,6 +156,10 @@ impl Library {
             .unwrap_or(0)
             .saturating_add(1);
         let moving = matches!(action, Placement::Move(_));
+        let copy_src = match action {
+            Placement::Copy(id) => Some(id.to_owned()),
+            _ => None,
+        };
         let mut req = match action {
             Placement::New(name, method) => {
                 let name = name.trim();
@@ -198,6 +204,10 @@ impl Library {
             crate::forms::strip_private(&mut req);
         }
         store::create_request(&self.db, &req)?;
+        if let Some(src_id) = copy_src {
+            crate::forms::copy_attachments(&self.dir, &src_id, &req.id);
+            crate::grpc::copy_cached_schema(&self.dir, &src_id, &req.id);
+        }
         self.requests.retain(|r| r.id != req.id);
         self.requests.push(req.clone());
         Ok(req)
@@ -213,8 +223,12 @@ impl Library {
         let tree = self.tree(source);
         let tx = self.db.transaction().map_err(|e| e.to_string())?;
         store::create_collection(&tx, &c)?;
-        crate::workspace::copy_tree(&tx, &tree, &c.id)?;
+        let copied_ids = crate::workspace::copy_tree_pairs(&tx, &tree, &c.id)?;
         tx.commit().map_err(|e| e.to_string())?;
+        for (src_id, dst_id) in copied_ids {
+            crate::forms::copy_attachments(&self.dir, &src_id, &dst_id);
+            crate::grpc::copy_cached_schema(&self.dir, &src_id, &dst_id);
+        }
         self.collections.push(c.clone());
         self.collection = c;
         self.refresh()?;
@@ -224,7 +238,15 @@ impl Library {
     pub fn remember(&self, ids: &[String]) -> Result<(), String> {
         store::save_session(&self.db, ids)
     }
-    pub fn save(&mut self, mut r: SavedRequest) -> Result<(), String> {
+    pub fn save(&mut self, r: SavedRequest) -> Result<(), String> {
+        self.save_draft(r, None, None)
+    }
+    pub fn save_draft(
+        &mut self,
+        mut r: SavedRequest,
+        files: Option<&crate::forms::Files>,
+        grpc_schema: Option<&crate::grpc::Schema>,
+    ) -> Result<(), String> {
         crate::forms::strip_private(&mut r);
         if r.name.trim().is_empty() {
             r.name = r.url.split('?').next().unwrap_or("").to_string()
@@ -246,8 +268,26 @@ impl Library {
             r.sort_order = next;
         }
         store::create_request(&self.db, &r)?;
+        if let Some(files) = files {
+            crate::forms::save_attachments(&self.dir, &r, files)?;
+        }
+        if let Some(schema) = grpc_schema {
+            let _ = crate::grpc::save_cached_schema(&self.dir, &r.id, schema);
+        } else if !crate::grpc::is_grpc(&r.url) {
+            crate::grpc::delete_cached_schema(&self.dir, &r.id);
+        }
         self.refresh()?;
         Ok(())
+    }
+    pub fn open_draft(&self, r: SavedRequest) -> Draft {
+        let mut draft = Draft::from(r);
+        draft.files = crate::forms::load_attachments(&self.dir, &draft.req);
+        if crate::grpc::is_grpc(&draft.req.url)
+            && let Some(schema) = crate::grpc::load_cached_schema(&self.dir, &draft.req.id)
+        {
+            draft.grpc.schema = Some(schema);
+        }
+        draft
     }
     pub fn request_position(&self, id: &str) -> Option<(usize, usize)> {
         let target = self.requests.iter().find(|r| r.id == id)?;
@@ -299,6 +339,8 @@ impl Library {
     }
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
         store::delete_request(&self.db, id)?;
+        crate::forms::delete_attachments(&self.dir, id);
+        crate::grpc::delete_cached_schema(&self.dir, id);
         self.requests.retain(|r| r.id != id);
         Ok(())
     }

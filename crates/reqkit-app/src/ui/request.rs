@@ -229,7 +229,7 @@ fn form_panel(ui: &mut Ui, d: &mut Draft, h: f32) {
     });
     ui.label(
         RichText::new(
-            "Content-Type otomatis · Maks. 10 MiB per tab · Pilih ulang file setelah tab ditutup.",
+            "Content-Type otomatis · Maks. 10 MiB/file · Simpan request untuk menyimpan lampiran lokal (tidak ikut ekspor).",
         )
         .color(colors().dim)
         .size(12.),

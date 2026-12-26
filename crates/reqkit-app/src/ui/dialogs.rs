@@ -312,7 +312,8 @@ impl App {
                             match d.prepare().and_then(|mut r| {
                                 r.collection_id = self.target.clone();
                                 r.group_id = self.ws.group.clone();
-                                self.lib.save(r)
+                                self.lib
+                                    .save_draft(r, Some(&d.files), d.grpc.schema.as_ref())
                             }) {
                                 Ok(()) => {
                                     d.req.collection_id = self.target.clone();

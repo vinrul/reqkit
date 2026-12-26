@@ -396,6 +396,19 @@ pub async fn call_unary(
     meta: CallMeta,
     network: Network,
 ) -> Result<Reply, String> {
+    call_unary_with_code(endpoint, method_path, payload, output_desc, meta, network)
+        .await
+        .map(|(reply, _)| reply)
+}
+
+pub async fn call_unary_with_code(
+    endpoint: Endpoint,
+    method_path: String,
+    payload: Vec<u8>,
+    output_desc: MessageDescriptor,
+    meta: CallMeta,
+    network: Network,
+) -> Result<(Reply, i32), String> {
     let start = Instant::now();
     let mut sender = connect_h2::<Full<Bytes>>(&endpoint, network).await?;
     let framed = frame_message(&payload);
@@ -489,18 +502,21 @@ pub async fn call_unary(
         )
     };
 
-    Ok(Reply {
-        status: if ok { 200 } else { i32::from(http_status) },
-        duration_ms: elapsed,
-        summary,
-        ok,
-        text: body_text,
-        pretty,
-        headers: header_blocks.join("\n\n"),
-        log: vec![],
-        changes: vec![],
-        blocked: false,
-    })
+    Ok((
+        Reply {
+            status: if ok { 200 } else { i32::from(http_status) },
+            duration_ms: elapsed,
+            summary,
+            ok,
+            text: body_text,
+            pretty,
+            headers: header_blocks.join("\n\n"),
+            log: vec![],
+            changes: vec![],
+            blocked: false,
+        },
+        code,
+    ))
 }
 
 pub fn reflect_blocking(

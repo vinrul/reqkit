@@ -401,6 +401,63 @@ impl Schema {
     }
 }
 
+fn schema_cache_path(base_dir: &std::path::Path, req_id: &str) -> Option<std::path::PathBuf> {
+    crate::forms::is_safe_id(req_id).then(|| {
+        base_dir
+            .join("grpc_schemas")
+            .join(format!("{req_id}.binpb"))
+    })
+}
+
+pub fn save_cached_schema(
+    base_dir: &std::path::Path,
+    req_id: &str,
+    schema: &Schema,
+) -> Result<(), String> {
+    let Some(path) = schema_cache_path(base_dir, req_id) else {
+        return Ok(());
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Gagal membuat folder skema gRPC: {e}"))?;
+    }
+    let bytes = schema.pool.encode_to_vec();
+    let tmp = path.with_extension("binpb.tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| format!("Gagal menyimpan skema gRPC: {e}"))?;
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Gagal menyimpan skema gRPC: {e}"))?;
+    Ok(())
+}
+
+pub fn load_cached_schema(base_dir: &std::path::Path, req_id: &str) -> Option<Schema> {
+    let path = schema_cache_path(base_dir, req_id)?;
+    let bytes = std::fs::read(&path).ok()?;
+    Schema::from_descriptor_or_proto("cached.binpb", &bytes).ok()
+}
+
+pub fn delete_cached_schema(base_dir: &std::path::Path, req_id: &str) {
+    if let Some(path) = schema_cache_path(base_dir, req_id) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+pub fn copy_cached_schema(base_dir: &std::path::Path, from_req_id: &str, to_req_id: &str) {
+    let (Some(src), Some(dst)) = (
+        schema_cache_path(base_dir, from_req_id),
+        schema_cache_path(base_dir, to_req_id),
+    ) else {
+        return;
+    };
+    if src.is_file()
+        && let Some(parent) = dst.parent()
+        && std::fs::create_dir_all(parent).is_ok()
+    {
+        let _ = std::fs::copy(src, dst);
+    }
+}
+
 pub fn encode_json(desc: &MessageDescriptor, json_text: &str) -> Result<Vec<u8>, String> {
     let input = if json_text.trim().is_empty() {
         "{}"

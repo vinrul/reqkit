@@ -5,6 +5,8 @@ use rustman_core::{
 };
 use serde::Serialize;
 use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
@@ -99,12 +101,29 @@ pub fn has_scripts(req: &SavedRequest) -> bool {
 }
 pub fn supported(req: &SavedRequest) -> bool {
     let url = req.url.trim();
-    url.starts_with("{{")
-        || url.split_once("://").is_some_and(|(scheme, _)| {
-            scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
-        })
+    if url.starts_with("{{") {
+        return true;
+    }
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+        return true;
+    }
+    if scheme.eq_ignore_ascii_case("grpc") || scheme.eq_ignore_ascii_case("grpcs") {
+        return rest.contains("{{")
+            || crate::grpc::parse_endpoint(url)
+                .ok()
+                .and_then(|e| e.method_path)
+                .is_some();
+    }
+    false
+}
+pub fn missing_attachments(workspace_dir: &Path, req: &SavedRequest) -> bool {
+    !forms::has_all_attachments(workspace_dir, req)
 }
 pub struct Plan {
+    pub workspace_dir: PathBuf,
     pub collection: String,
     pub requests: Vec<SavedRequest>,
     pub iterations: u32,
@@ -218,6 +237,7 @@ async fn execute(
         },
     );
     let global = settings.scripts();
+    let mut grpc_host_schemas: HashMap<String, crate::grpc::Schema> = HashMap::new();
     for iteration in 1..=plan.iterations {
         for (idx, req) in plan.requests.iter().enumerate() {
             if (iteration > 1 || idx > 0) && plan.delay_ms > 0 {
@@ -232,10 +252,15 @@ async fn execute(
             if !matches!(stop.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
                 return Ok(true);
             }
+            let display_method = if crate::grpc::is_grpc(&req.url) {
+                "GRPC"
+            } else {
+                req.method.as_str()
+            };
             if tx
                 .send(Event::Current(format!(
-                    "Iterasi {iteration} · {} {}",
-                    req.method, req.name
+                    "Iterasi {iteration} · {display_method} {}",
+                    req.name
                 )))
                 .is_err()
             {
@@ -244,13 +269,19 @@ async fn execute(
             let start = Instant::now();
             let mut r = req.clone();
             forms::normalize(&mut r);
+            let expanded_url = rustman_core::template::substitute(&r.url, Some(&env));
+            let is_grpc_call = crate::grpc::is_grpc(&expanded_url);
             let mut row = Row {
                 iteration,
                 name: rustman_core::secrets::redact_url(&r.name)
                     .chars()
                     .take(256)
                     .collect(),
-                method: r.method.as_str().into(),
+                method: if is_grpc_call {
+                    "GRPC".into()
+                } else {
+                    r.method.as_str().into()
+                },
                 status: None,
                 duration_ms: 0,
                 passed: false,
@@ -258,39 +289,144 @@ async fn execute(
                 tests_failed: 0,
                 note: String::new(),
             };
-            if !supported(&r) {
-                row.note = "URL HTTP(S) diperlukan".into()
-            } else if forms::Files::default().prepare_send(&mut r, &env).is_err() {
-                row.note = "Periksa auth, form atau lampiran".into()
-            } else {
-                let run = tokio::select! {biased; _=&mut stop=>return Ok(true),run=runner.run(&rustman_script::Engine,&global,r.into(),Some(&mut env))=>run};
-                for test in run.pre_request.tests.iter().chain(&run.tests.tests) {
-                    if test.passed {
-                        row.tests_passed += 1
-                    } else {
-                        row.tests_failed += 1
+            if is_grpc_call {
+                let (url, body, meta) = crate::grpc::CallMeta::from_request(&r, Some(&env));
+                match crate::grpc::parse_endpoint(&url) {
+                    Err(e) => row.note = e,
+                    Ok(endpoint) => {
+                        let Some(method_path) = endpoint.method_path.clone() else {
+                            row.note = "URL gRPC harus menyertakan /Service/Method".into();
+                            row.duration_ms = start.elapsed().as_millis() as u64;
+                            if tx.send(Event::Result(row)).is_err() {
+                                return Ok(true);
+                            }
+                            continue;
+                        };
+                        let base_key = endpoint.base_url();
+                        let mut resolved_schema: Option<crate::grpc::Schema> = grpc_host_schemas
+                            .get(&base_key)
+                            .filter(|s| s.find_method(&method_path).is_some())
+                            .cloned();
+                        if resolved_schema.is_none() && !plan.workspace_dir.as_os_str().is_empty() {
+                            resolved_schema =
+                                crate::grpc::load_cached_schema(&plan.workspace_dir, &r.id)
+                                    .filter(|s| s.find_method(&method_path).is_some());
+                        }
+                        if resolved_schema.is_none() {
+                            let reflected = tokio::select! {
+                                biased;
+                                _ = &mut stop => return Ok(true),
+                                res = crate::grpc::transport::reflect_schema(
+                                    endpoint.clone(),
+                                    meta.clone(),
+                                    settings.network,
+                                ) => res,
+                            };
+                            match reflected {
+                                Ok(schema) => {
+                                    grpc_host_schemas.insert(base_key, schema.clone());
+                                    resolved_schema = Some(schema);
+                                }
+                                Err(e) => {
+                                    row.note = format!("Skema gRPC tidak tersedia: {e}");
+                                }
+                            }
+                        }
+                        if let Some(schema) = resolved_schema {
+                            match schema.find_method(&method_path) {
+                                None => {
+                                    row.note = format!("Method gRPC {method_path} tidak ditemukan");
+                                }
+                                Some(method)
+                                    if method.is_client_streaming()
+                                        || method.is_server_streaming() =>
+                                {
+                                    row.note = "Runner hanya mendukung gRPC Unary".into();
+                                }
+                                Some(method) => {
+                                    match crate::grpc::encode_json(&method.input(), &body) {
+                                        Err(e) => row.note = e,
+                                        Ok(payload) => {
+                                            let call = tokio::select! {
+                                                biased;
+                                                _ = &mut stop => return Ok(true),
+                                                res = crate::grpc::transport::call_unary_with_code(
+                                                    endpoint,
+                                                    method_path,
+                                                    payload,
+                                                    method.output(),
+                                                    meta,
+                                                    settings.network,
+                                                ) => res,
+                                            };
+                                            match call {
+                                                Ok((reply, code)) => {
+                                                    row.status = u16::try_from(code).ok();
+                                                    row.passed = reply.ok;
+                                                    if !reply.ok {
+                                                        row.note = format!(
+                                                            "gRPC {code} {}",
+                                                            crate::grpc::status_name(code)
+                                                        );
+                                                    }
+                                                }
+                                                Err(e) => row.note = e,
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                if let Some(resp) = &run.response
-                    && resp.error.is_none()
-                {
-                    row.status = Some(resp.status);
-                }
-                row.note = if run.pre_request.error.is_some() {
-                    "Skrip pra-request gagal"
-                } else if row.status.is_none() {
-                    "Koneksi gagal atau waktu habis"
-                } else if run.tests.error.is_some() {
-                    "Skrip tes gagal"
-                } else if row.tests_failed > 0 {
-                    "Tes gagal"
-                } else if !matches!(row.status, Some(200..=399)) {
-                    "Status HTTP gagal"
+            } else if !supported(&r)
+                || !expanded_url.trim().split_once("://").is_some_and(|(s, _)| {
+                    s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https")
+                })
+            {
+                row.note = "URL HTTP(S) atau gRPC Unary diperlukan".into()
+            } else {
+                let files = if plan.workspace_dir.as_os_str().is_empty() {
+                    forms::Files::default()
                 } else {
-                    ""
+                    forms::load_attachments(&plan.workspace_dir, &r)
+                };
+                if let Err(err) = files.prepare_send(&mut r, &env) {
+                    row.note = if err.is_empty() {
+                        "Periksa auth, form atau lampiran".into()
+                    } else {
+                        err
+                    };
+                } else {
+                    let run = tokio::select! {biased; _=&mut stop=>return Ok(true),run=runner.run(&rustman_script::Engine,&global,r.into(),Some(&mut env))=>run};
+                    for test in run.pre_request.tests.iter().chain(&run.tests.tests) {
+                        if test.passed {
+                            row.tests_passed += 1
+                        } else {
+                            row.tests_failed += 1
+                        }
+                    }
+                    if let Some(resp) = &run.response
+                        && resp.error.is_none()
+                    {
+                        row.status = Some(resp.status);
+                    }
+                    row.note = if run.pre_request.error.is_some() {
+                        "Skrip pra-request gagal"
+                    } else if row.status.is_none() {
+                        "Koneksi gagal atau waktu habis"
+                    } else if run.tests.error.is_some() {
+                        "Skrip tes gagal"
+                    } else if row.tests_failed > 0 {
+                        "Tes gagal"
+                    } else if !matches!(row.status, Some(200..=399)) {
+                        "Status HTTP gagal"
+                    } else {
+                        ""
+                    }
+                    .into();
+                    row.passed = row.note.is_empty();
                 }
-                .into();
-                row.passed = row.note.is_empty();
             }
             row.duration_ms = start.elapsed().as_millis() as u64;
             if tx.send(Event::Result(row)).is_err() {
@@ -316,6 +452,7 @@ mod tests {
     }
     fn plan(requests: Vec<SavedRequest>) -> Plan {
         Plan {
+            workspace_dir: PathBuf::new(),
             requests,
             iterations: 1,
             collection: "demo".into(),
@@ -423,5 +560,142 @@ mod tests {
         b.stop();
         wait(&mut b);
         assert!(b.report.stopped && b.report.failed == 1);
+    }
+    #[test]
+    fn multipart_attachment_persists_and_runs_in_runner() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("reqkit-attach-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 4096];
+            let mut content_len = None;
+            let mut header_end = None;
+            loop {
+                let n = s.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                if header_end.is_none()
+                    && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+                {
+                    header_end = Some(pos + 4);
+                    let headers = String::from_utf8_lossy(&raw[..pos]);
+                    for line in headers.lines() {
+                        if let Some((k, v)) = line.split_once(':')
+                            && k.eq_ignore_ascii_case("content-length")
+                        {
+                            content_len = v.trim().parse::<usize>().ok();
+                        }
+                    }
+                }
+                if let (Some(he), Some(cl)) = (header_end, content_len)
+                    && raw.len() >= he + cl
+                {
+                    break;
+                }
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK")
+                .unwrap();
+            String::from_utf8_lossy(&raw).into_owned()
+        });
+
+        let mut lib = engine::Library::open(&dir).unwrap();
+        let mut req = SavedRequest::new_in(lib.collection.id.clone(), "Upload foto".into());
+        req.method = rustman_core::domain::request::HttpMethod::Post;
+        req.url = format!("http://{addr}/upload");
+        req.body_type = rustman_core::domain::request::BodyType::FormData;
+
+        let mut text_field = forms::new_field(false);
+        text_field.key = "note".into();
+        text_field.value = "halo-multipart".into();
+        let mut file_field = forms::new_field(true);
+        file_field.key = "avatar".into();
+        let file_id = file_field.id.clone();
+        req.form_data_fields = vec![text_field, file_field];
+
+        let payload = b"PNG-BINARY-PAYLOAD-12345".to_vec();
+        let mut draft = engine::Draft::from(req);
+        draft
+            .files
+            .attach(
+                &mut draft.req,
+                &file_id,
+                "foto.bin".into(),
+                "application/octet-stream".into(),
+                payload.clone(),
+            )
+            .unwrap();
+
+        let prepared = draft.prepare().unwrap();
+        let saved_id = prepared.id.clone();
+        lib.save_draft(prepared, Some(&draft.files), None).unwrap();
+
+        // Export must never embed private file bytes.
+        let exported = lib.export();
+        assert!(!exported.contains("PNG-BINARY-PAYLOAD"));
+        assert!(!exported.contains("UE5HLUJJTkFSWS1QQVlMT0FELTEyMzQ1"));
+
+        // Reopen Library from disk & hydrate Draft -> attachment bytes survive restart.
+        let mut lib2 = engine::Library::open(&dir).unwrap();
+        let saved = lib2
+            .requests
+            .iter()
+            .find(|r| r.id == saved_id)
+            .cloned()
+            .unwrap();
+        assert!(!missing_attachments(&dir, &saved));
+        let reopened = lib2.open_draft(saved.clone());
+        assert_eq!(reopened.files.data.get(&file_id), Some(&payload));
+
+        // Duplicating the request copies local attachments too.
+        let dup_name = lib2.duplicate_request(&saved_id).unwrap();
+        let dup = lib2
+            .requests
+            .iter()
+            .find(|r| r.name == dup_name)
+            .cloned()
+            .unwrap();
+        assert!(!missing_attachments(&dir, &dup));
+
+        // Run in Collection Runner and verify wire payload.
+        let mut batch = Batch::default();
+        batch
+            .start(
+                Plan {
+                    workspace_dir: dir.clone(),
+                    collection: "demo".into(),
+                    requests: vec![saved],
+                    iterations: 1,
+                    delay_ms: 0,
+                    approved: true,
+                },
+                None,
+                &Settings::default(),
+            )
+            .unwrap();
+        wait(&mut batch);
+        let received = server.join().unwrap();
+        assert_eq!((batch.report.passed, batch.report.failed), (1, 0));
+        assert_eq!(batch.report.results[0].status, Some(200));
+        assert!(
+            received
+                .to_ascii_lowercase()
+                .contains("multipart/form-data")
+        );
+        assert!(received.contains("filename=\"foto.bin\""), "{received}");
+        assert!(received.contains("PNG-BINARY-PAYLOAD-12345"), "{received}");
+        assert!(received.contains("halo-multipart"), "{received}");
+
+        // Deleting request cleans up its attachment directory.
+        lib2.remove(&saved_id).unwrap();
+        assert!(!dir.join("attachments").join(&saved_id).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

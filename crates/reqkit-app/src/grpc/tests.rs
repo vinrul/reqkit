@@ -534,3 +534,113 @@ fn grpc_server_client_and_bidi_streaming() {
             .any(|(k, s)| *k == StreamLogKind::Info && s.contains("0 OK"))
     );
 }
+
+#[test]
+fn grpc_cached_schema_and_collection_runner() {
+    use crate::engine::Library;
+    use crate::runner::{self, Batch, Plan};
+
+    let addr = start_test_grpc_server(compiled_raw_protos());
+    let dir = std::env::temp_dir().join(format!("reqkit-grpc-runner-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut lib = Library::open(&dir).unwrap();
+    let schema = Schema::from_proto_source("echo.proto", SAMPLE_PROTO).unwrap();
+
+    // Verify runner::supported filtering for gRPC / WS URLs.
+    let mut no_method = SavedRequest::new_in(lib.collection.id.clone(), "NoMethod".into());
+    no_method.url = format!("grpc://{addr}");
+    assert!(!runner::supported(&no_method));
+
+    let mut ws_req = SavedRequest::new_in(lib.collection.id.clone(), "WS".into());
+    ws_req.url = "ws://127.0.0.1:8080".into();
+    assert!(!runner::supported(&ws_req));
+
+    // 1. Unary request saved with cached .binpb schema
+    let mut cached_req = SavedRequest::new_in(lib.collection.id.clone(), "Unary Cached".into());
+    cached_req.url = format!("grpc://{addr}/demo.Echo/Unary");
+    cached_req.body = r#"{"text":"cached","count":5}"#.into();
+    cached_req.auth_type = AuthType::Bearer;
+    cached_req.bearer_token = "ok-token".into();
+    let cached_id = cached_req.id.clone();
+    lib.save_draft(cached_req.clone(), None, Some(&schema))
+        .unwrap();
+    assert!(runner::supported(&cached_req));
+
+    // Reopening from Library restores the cached schema automatically.
+    let saved_cached = lib
+        .requests
+        .iter()
+        .find(|r| r.id == cached_id)
+        .cloned()
+        .unwrap();
+    let reopened = lib.open_draft(saved_cached.clone());
+    assert!(reopened.grpc.schema.is_some());
+
+    // 2. Unary request WITHOUT cached schema -> auto-Reflection in Runner
+    let mut reflect_req = SavedRequest::new_in(lib.collection.id.clone(), "Unary Reflect".into());
+    reflect_req.url = format!("grpc://{addr}/demo.Echo/Unary");
+    reflect_req.body = r#"{"text":"reflected","count":9}"#.into();
+    reflect_req.auth_type = AuthType::Bearer;
+    reflect_req.bearer_token = "ok-token".into();
+
+    // 3. Unary request returning gRPC error 16 UNAUTHENTICATED
+    let mut err_req = SavedRequest::new_in(lib.collection.id.clone(), "Unary Unauth".into());
+    err_req.url = format!("grpc://{addr}/demo.Echo/Unary");
+    err_req.body = r#"{"text":"nope","count":1}"#.into();
+    err_req.auth_type = AuthType::Bearer;
+    err_req.bearer_token = "expired".into();
+
+    // 4. Server streaming request -> must fail clearly as Unary-only
+    let mut stream_req = SavedRequest::new_in(lib.collection.id.clone(), "ServerStream".into());
+    stream_req.url = format!("grpc://{addr}/demo.Echo/ServerStream");
+    stream_req.body = r#"{"text":"stream","count":2}"#.into();
+
+    let mut batch = Batch::default();
+    batch
+        .start(
+            Plan {
+                workspace_dir: dir.clone(),
+                collection: "gRPC Demo".into(),
+                requests: vec![cached_req, reflect_req, err_req, stream_req],
+                iterations: 1,
+                delay_ms: 0,
+                approved: true,
+            },
+            None,
+            &Settings::default(),
+        )
+        .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while batch.running() {
+        batch.poll();
+        assert!(Instant::now() < deadline, "gRPC Runner timed out");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(batch.error.is_empty(), "{}", batch.error);
+    assert_eq!((batch.report.passed, batch.report.failed), (2, 2));
+
+    let r = &batch.report.results;
+    assert_eq!(r[0].method, "GRPC");
+    assert!(r[0].passed);
+    assert_eq!(r[0].status, Some(0));
+
+    assert_eq!(r[1].method, "GRPC");
+    assert!(r[1].passed);
+    assert_eq!(r[1].status, Some(0));
+
+    assert_eq!(r[2].method, "GRPC");
+    assert!(!r[2].passed);
+    assert_eq!(r[2].status, Some(16));
+    assert!(r[2].note.contains("UNAUTHENTICATED"), "{}", r[2].note);
+
+    assert_eq!(r[3].method, "GRPC");
+    assert!(!r[3].passed);
+    assert!(r[3].note.contains("Unary"), "{}", r[3].note);
+
+    // Deleting request cleans up cached .binpb schema.
+    lib.remove(&cached_id).unwrap();
+    assert!(load_cached_schema(&dir, &cached_id).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

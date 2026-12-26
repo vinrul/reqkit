@@ -17,6 +17,14 @@ pub fn copy_tree(
     tree: &ImportedCollection,
     target: &str,
 ) -> Result<usize, String> {
+    copy_tree_pairs(db, tree, target).map(|pairs| pairs.len())
+}
+
+pub fn copy_tree_pairs(
+    db: &store::Connection,
+    tree: &ImportedCollection,
+    target: &str,
+) -> Result<Vec<(String, String)>, String> {
     let mut ids = HashMap::new();
     for g in tree.all_groups() {
         let parent = if g.parent_is_collection {
@@ -31,13 +39,15 @@ pub fn copy_tree(
         ids.insert(g.id.clone(), copy.id);
     }
     let rows = tree.all_requests();
+    let mut copied = Vec::with_capacity(rows.len());
     for r in &rows {
         let mut copy = r.duplicate_in(target.into(), r.name.clone());
         copy.group_id = r.group_id.as_ref().and_then(|id| ids.get(id).cloned());
         crate::forms::strip_private(&mut copy);
         store::create_request(db, &copy)?;
+        copied.push((r.id.clone(), copy.id));
     }
-    Ok(rows.len())
+    Ok(copied)
 }
 
 pub fn sanitized(req: &SavedRequest) -> SavedRequest {
@@ -142,7 +152,7 @@ impl Library {
                     .filter(|t| self.collections.iter().any(|c| c.id == t.req.collection_id))
                     .take(8)
                     .map(|t| {
-                        let mut d = Draft::from(t.req);
+                        let mut d = self.open_draft(t.req);
                         d.headers = t.headers;
                         d.params = t.params;
                         d.vars = t.vars;
@@ -161,7 +171,7 @@ impl Library {
                             .iter()
                             .find(|r| &r.id == id)
                             .cloned()
-                            .map(Draft::from)
+                            .map(|r| self.open_draft(r))
                     })
                     .collect(),
                 0,
@@ -230,12 +240,22 @@ impl Library {
         if !self.collections.iter().any(|c| c.id == id) {
             return Err("Koleksi tidak ditemukan".into());
         }
+        let doomed_ids: Vec<String> = self
+            .requests
+            .iter()
+            .filter(|r| r.collection_id == id)
+            .map(|r| r.id.clone())
+            .collect();
         let tx = self.db.transaction().map_err(|e| e.to_string())?;
         if self.collections.len() == 1 {
             store::create_collection(&tx, &Collection::new("Koleksi lokal".into()))?;
         }
         store::delete_collection(&tx, id)?;
         tx.commit().map_err(|e| e.to_string())?;
+        for req_id in doomed_ids {
+            crate::forms::delete_attachments(&self.dir, &req_id);
+            crate::grpc::delete_cached_schema(&self.dir, &req_id);
+        }
         self.collections = store::get_collections(&self.db)?;
         if self.collection.id == id {
             self.collection = self.collections.first().ok_or("Koleksi kosong")?.clone();

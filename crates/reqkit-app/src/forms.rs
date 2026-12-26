@@ -9,7 +9,186 @@ use rustman_core::{
     secrets::{is_credential_name, is_secret_value, strip_secrets},
     template::has_placeholder,
 };
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+};
+
+const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_WORKSPACE_ATTACHMENTS: u64 = 100 * 1024 * 1024;
+
+pub(crate) fn is_safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn attachments_root(base_dir: &Path) -> PathBuf {
+    base_dir.join("attachments")
+}
+
+fn request_attachments_dir(base_dir: &Path, req_id: &str) -> Option<PathBuf> {
+    is_safe_id(req_id).then(|| attachments_root(base_dir).join(req_id))
+}
+
+fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| {
+            let p = entry.path();
+            if p.is_dir() {
+                dir_size(&p)
+            } else {
+                entry.metadata().map_or(0, |m| m.len())
+            }
+        })
+        .sum()
+}
+
+pub fn has_file_fields(req: &SavedRequest) -> bool {
+    req.body_type == BodyType::FormData
+        && req
+            .form_data_fields
+            .iter()
+            .any(|f| f.enabled && f.field_type == FormFieldType::File)
+}
+
+pub fn has_all_attachments(base_dir: &Path, req: &SavedRequest) -> bool {
+    if !has_file_fields(req) {
+        return true;
+    }
+    let Some(dir) = request_attachments_dir(base_dir, &req.id) else {
+        return false;
+    };
+    req.form_data_fields
+        .iter()
+        .filter(|f| f.enabled && f.field_type == FormFieldType::File)
+        .all(|f| {
+            is_safe_id(&f.id)
+                && fs::metadata(dir.join(&f.id))
+                    .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE_BYTES as u64)
+        })
+}
+
+pub fn save_attachments(base_dir: &Path, req: &SavedRequest, files: &Files) -> Result<(), String> {
+    let Some(req_dir) = request_attachments_dir(base_dir, &req.id) else {
+        return Ok(());
+    };
+    let active_ids: HashSet<&str> = if req.body_type == BodyType::FormData {
+        req.form_data_fields
+            .iter()
+            .filter(|f| f.field_type == FormFieldType::File && is_safe_id(&f.id))
+            .map(|f| f.id.as_str())
+            .collect()
+    } else {
+        HashSet::new()
+    };
+
+    if active_ids.is_empty() {
+        let _ = fs::remove_dir_all(&req_dir);
+        return Ok(());
+    }
+
+    if let Ok(entries) = fs::read_dir(&req_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if !name.to_str().is_some_and(|s| active_ids.contains(s)) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    let mut to_write: Vec<(&str, &[u8])> = Vec::new();
+    for id in &active_ids {
+        if let Some(bytes) = files.data.get(*id) {
+            if bytes.len() > MAX_FILE_BYTES {
+                return Err("Ukuran lampiran melebihi 10 MiB.".into());
+            }
+            to_write.push((*id, bytes.as_slice()));
+        }
+    }
+    if to_write.is_empty() {
+        return Ok(());
+    }
+
+    let root = attachments_root(base_dir);
+    let existing_req = dir_size(&req_dir);
+    let existing_total = dir_size(&root).saturating_sub(existing_req);
+    let new_req: u64 = to_write.iter().map(|(_, b)| b.len() as u64).sum();
+    if existing_total.saturating_add(new_req) > MAX_WORKSPACE_ATTACHMENTS {
+        return Err("Total lampiran lokal melebihi batas 100 MiB.".into());
+    }
+
+    fs::create_dir_all(&req_dir).map_err(|e| format!("Gagal membuat folder lampiran: {e}"))?;
+    for (id, bytes) in to_write {
+        let dest = req_dir.join(id);
+        let tmp = req_dir.join(format!(".{id}.tmp"));
+        fs::write(&tmp, bytes).map_err(|e| format!("Gagal menyimpan lampiran: {e}"))?;
+        if dest.exists() {
+            let _ = fs::remove_file(&dest);
+        }
+        fs::rename(&tmp, &dest).map_err(|e| format!("Gagal menyimpan lampiran: {e}"))?;
+    }
+    Ok(())
+}
+
+pub fn load_attachments(base_dir: &Path, req: &SavedRequest) -> Files {
+    let mut files = Files::default();
+    if req.body_type != BodyType::FormData {
+        return files;
+    }
+    let Some(req_dir) = request_attachments_dir(base_dir, &req.id) else {
+        return files;
+    };
+    for f in &req.form_data_fields {
+        if f.field_type != FormFieldType::File || !is_safe_id(&f.id) {
+            continue;
+        }
+        let path = req_dir.join(&f.id);
+        if let Ok(meta) = fs::metadata(&path)
+            && meta.is_file()
+            && meta.len() <= MAX_FILE_BYTES as u64
+            && let Ok(bytes) = fs::read(&path)
+        {
+            files.data.insert(f.id.clone(), bytes);
+        }
+    }
+    files
+}
+
+pub fn delete_attachments(base_dir: &Path, req_id: &str) {
+    if let Some(dir) = request_attachments_dir(base_dir, req_id) {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+pub fn copy_attachments(base_dir: &Path, from_req_id: &str, to_req_id: &str) {
+    let (Some(src), Some(dst)) = (
+        request_attachments_dir(base_dir, from_req_id),
+        request_attachments_dir(base_dir, to_req_id),
+    ) else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(&src) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file()
+            && let Some(name) = entry.file_name().to_str()
+            && is_safe_id(name)
+            && fs::create_dir_all(&dst).is_ok()
+        {
+            let _ = fs::copy(&path, dst.join(name));
+        }
+    }
+}
 
 pub fn new_field(file: bool) -> FormField {
     FormField {

@@ -37,17 +37,27 @@ impl App {
                     .find(|(id, _)| Some(id) == r.group_id.as_ref())
                     .map(|(_, n)| format!("{n} / "))
                     .unwrap_or_default();
-                let valid = runner::supported(r);
+                let supported = runner::supported(r);
+                let has_files = crate::forms::has_file_fields(r);
+                let missing_files = supported && runner::missing_attachments(&self.lib.dir, r);
+                let valid = supported && !missing_files;
+                let mut tags = String::new();
+                if !supported {
+                    tags.push_str(" · Perlu URL HTTP(S) / gRPC Unary");
+                } else if missing_files {
+                    tags.push_str(" · Lampiran belum tersimpan");
+                } else {
+                    if has_files {
+                        tags.push_str(" · Lampiran");
+                    }
+                    if runner::has_scripts(r) {
+                        tags.push_str(" · Skrip");
+                    }
+                }
                 let label = format!(
                     "{folder}{}{}  ·  {}",
                     r.name,
-                    if !valid {
-                        " · Perlu URL HTTP(S)"
-                    } else if runner::has_scripts(r) {
-                        " · Skrip"
-                    } else {
-                        ""
-                    },
+                    tags,
                     rustman_core::secrets::redact_url(&r.url)
                 );
                 Entry {
@@ -147,8 +157,8 @@ impl App {
         let widths = [
             68.,
             64.,
-            (ui.available_width() - 532.).max(120.),
-            60.,
+            (ui.available_width() - 544.).max(120.),
+            72.,
             80.,
             76.,
             130.,
@@ -179,7 +189,7 @@ impl App {
                     "Hasil",
                     "Iterasi",
                     "Request",
-                    "HTTP",
+                    "Status",
                     "Durasi",
                     "Tes lulus",
                     "Catatan",
@@ -202,7 +212,13 @@ impl App {
                         };
                         let status_text = r
                             .status
-                            .map(|s| s.to_string())
+                            .map(|s| {
+                                if r.method == "GRPC" {
+                                    format!("gRPC {s}")
+                                } else {
+                                    s.to_string()
+                                }
+                            })
                             .unwrap_or_else(|| "–".into());
                         paint(
                             ui,
@@ -314,7 +330,7 @@ impl App {
                     state.approved = false;
                 }
             }
-            ui.colored_label(colors().dim, "HTTP / HTTPS");
+            ui.colored_label(colors().dim, "HTTP / HTTPS / gRPC Unary");
         });
 
         let selected = state.entries.iter().filter(|r| r.selected).count();
@@ -338,7 +354,7 @@ impl App {
                             Checkbox::new(
                                 &mut e.selected,
                                 RichText::new(method_label(&e.req))
-                                    .color(method_color(&e.req.method)),
+                                    .color(request_badge_color(&e.req)),
                             ),
                         );
                         if r.changed() {
@@ -394,6 +410,7 @@ impl App {
                     .clicked()
                 {
                     let plan = Plan {
+                        workspace_dir: self.lib.dir.clone(),
                         collection: state.collection.clone(),
                         requests: state
                             .entries

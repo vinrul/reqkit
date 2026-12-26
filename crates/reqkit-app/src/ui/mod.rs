@@ -146,7 +146,8 @@ impl App {
         if let Some(i) = self.tabs.iter().position(|t| t.req.id == r.id) {
             self.active = i;
         } else {
-            self.add(Draft::from(r));
+            let draft = self.lib.open_draft(r);
+            self.add(draft);
         }
     }
 
