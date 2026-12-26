@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '9.0.1'
+}
+
+// Only release builds supply a signing config path. Debug builds need no signing secrets.
+def signingPath = providers.gradleProperty('reqkitSigningFile').orNull
+    ?: providers.gradleProperty('rustmanSigningFile').orNull
+def releaseKeys = new Properties()
+def releaseStore = null
+if (signingPath) {
+    def config = file(signingPath)
+    if (!config.isFile()) {
+        throw new GradleException('keystore.properties tidak ditemukan.')
+    }
+    config.withReader('UTF-8') { reader ->
+        def text = reader.text.replaceFirst(/^\uFEFF/, '')
+        releaseKeys.load(new StringReader(text))
+    }
+    ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].each { name ->
+        if (!releaseKeys.getProperty(name)?.trim()) {
+            throw new GradleException("Properti ${name} belum diisi di keystore.properties.")
+        }
+    }
+    def path = releaseKeys.getProperty('storeFile').trim()
+    releaseStore = new File(path)
+    if (!releaseStore.isAbsolute()) {
+        releaseStore = new File(config.parentFile, path)
+    }
+    if (!releaseStore.isFile()) {
+        throw new GradleException('Berkas storeFile tidak ditemukan.')
+    }
+}
+
+android {
+    namespace 'dev.vinrul.reqkit'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'dev.vinrul.reqkit'
+        minSdk 26
+        targetSdk 36
+        versionCode 19
+        versionName '0.15.0'
+    }
+
+    if (signingPath) {
+        signingConfigs {
+            release {
+                storeFile = releaseStore
+                storePassword = releaseKeys.getProperty('storePassword')
+                keyAlias = releaseKeys.getProperty('keyAlias')
+                keyPassword = releaseKeys.getProperty('keyPassword')
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+}

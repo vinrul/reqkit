@@ -1,0 +1,32 @@
+# Rust build artifacts
+/target
+**/*.rs.bk
+
+# Android build artifacts & compiled native libraries
+platforms/android/.gradle/
+platforms/android/build/
+platforms/android/local.properties
+platforms/android/src/main/jniLibs/
+*.apk
+*.aab
+
+# Signing secrets (never commit!)
+*.jks
+*.keystore
+keystore.properties
+
+# Release output & logs
+/release/
+*.log
+
+# Xcode & Apple user state
+**/xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

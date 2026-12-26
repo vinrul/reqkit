@@ -1,0 +1,94 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/reqkit-app",
+    "crates/upstream/rustman-core",
+    "crates/upstream/rustman-formats",
+    "crates/upstream/rustman-http",
+    "crates/upstream/rustman-script",
+    "crates/upstream/rustman-store",
+    "crates/upstream/rustman-testkit",
+]
+default-members = ["crates/reqkit-app"]
+
+[workspace.package]
+version = "0.15.0"
+edition = "2024"
+authors = ["Vinrul", "animeshchaudhri"]
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Upstream Rustman domain & transport crates (MIT)
+rustman-core = { path = "crates/upstream/rustman-core" }
+rustman-formats = { path = "crates/upstream/rustman-formats" }
+rustman-http = { path = "crates/upstream/rustman-http" }
+rustman-script = { path = "crates/upstream/rustman-script" }
+rustman-store = { path = "crates/upstream/rustman-store" }
+rustman-testkit = { path = "crates/upstream/rustman-testkit" }
+rustman-engine = { git = "https://github.com/rust-man-org/rustman-engine", tag = "v0.1.1" }
+
+# Shared runtime, crypto, HTTP, storage, and serialization dependencies
+async-compression = { version = "0.4", features = ["tokio", "gzip", "zlib", "brotli", "zstd"] }
+base64 = "0.23"
+futures-util = "0.3"
+hmac = "0.13"
+log = "0.4"
+reqwest = { version = "0.13", default-features = false, features = [
+    "json",
+    "query",
+    "form",
+    "cookies",
+    "multipart",
+    "stream",
+    "rustls",
+    "rustls-native-certs",
+] }
+rustls = { version = "0.23.43", default-features = false, features = ["aws_lc_rs"] }
+rusqlite = { version = "0.39", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", default-features = false }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+assigning_clones = "warn"
+cast_lossless = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+cloned_instead_of_copied = "warn"
+doc_markdown = "warn"
+explicit_into_iter_loop = "warn"
+explicit_iter_loop = "warn"
+flat_map_option = "warn"
+implicit_clone = "warn"
+inefficient_to_string = "warn"
+items_after_statements = "warn"
+manual_let_else = "warn"
+manual_string_new = "warn"
+map_unwrap_or = "warn"
+match_wildcard_for_single_variants = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_else = "warn"
+ref_option = "warn"
+semicolon_if_nothing_returned = "warn"
+too_many_lines = "warn"
+trivially_copy_pass_by_ref = "warn"
+uninlined_format_args = "warn"
+unnested_or_patterns = "warn"
+unused_self = "warn"
+
+[profile.release]
+strip = true
+opt-level = 2

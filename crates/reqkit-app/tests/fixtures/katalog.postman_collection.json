@@ -1,0 +1,45 @@
+{
+  "info": {
+    "name": "Katalog",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Produk",
+      "item": [
+        {
+          "name": "Daftar produk",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base}}/products?limit=2",
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "2"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Tambah produk",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Kopi susu\"}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

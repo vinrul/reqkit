@@ -1,0 +1,620 @@
+mod batch;
+mod code;
+mod commands;
+mod dialogs;
+mod live;
+mod placement;
+mod preferences;
+mod request;
+mod response;
+mod sidebar;
+pub(crate) mod theme;
+mod transfer_ui;
+mod widgets;
+mod workspace_ui;
+
+use crate::engine::{Draft, Library, Reply};
+use crate::settings::Settings;
+use egui::*;
+use placement::Mode;
+use rustman_core::domain::{
+    collection::SavedRequest,
+    request::{ApiKeyLocation, AuthType, BodyType, HttpMethod},
+};
+use std::path::Path;
+use theme::colors;
+
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "ios")),
+    allow(unused_imports)
+)]
+pub use widgets::configure;
+use widgets::{
+    area, colored_tab, edit, field, is_socket, method_color, method_label, panel, primary, tab,
+};
+
+pub struct App {
+    runner: batch::RunnerUi,
+    destination: Option<placement::Destination>,
+    pub shortcut: i32,
+    command_query: String,
+    settings: Settings,
+    preferences: preferences::Editor,
+    lib: Library,
+    tabs: Vec<Draft>,
+    active: usize,
+    side: bool,
+    search: String,
+    new_name: String,
+    name_error: String,
+    previous: usize,
+    target: String,
+    msg: String,
+    dialog: usize,
+    transfer: String,
+    pub io: crate::transfer::Transfer,
+    item_id: String,
+    remembered: Vec<u8>,
+    ws: workspace_ui::Workspace,
+    pub read_clipboard: bool,
+    pub pasted: Option<String>,
+    #[cfg(target_os = "android")]
+    pub waiting: Option<(String, String)>,
+}
+
+impl App {
+    pub fn new(path: &Path) -> Result<Self, String> {
+        let mut lib = Library::open(path)?;
+        let (mut tabs, active) = lib.resume()?;
+        let draft = Draft::from(SavedRequest::new_in(
+            lib.collection.id.clone(),
+            String::new(),
+        ));
+
+        if tabs.is_empty() {
+            tabs.push(draft);
+        }
+        let (settings, msg) = match Settings::load(&lib.db) {
+            Ok(s) => (s, String::new()),
+            Err(e) => (
+                Settings::default(),
+                format!("Gagal membaca pengaturan · {e}"),
+            ),
+        };
+        Ok(Self {
+            runner: Default::default(),
+            destination: None,
+            shortcut: 0,
+            command_query: String::new(),
+            settings,
+            preferences: Default::default(),
+            lib,
+            tabs,
+            remembered: vec![],
+            active,
+            ws: Default::default(),
+            side: true,
+            search: String::new(),
+            new_name: String::new(),
+            name_error: String::new(),
+            previous: 0,
+            target: String::new(),
+            msg,
+            dialog: 0,
+            transfer: String::new(),
+            io: Default::default(),
+            item_id: String::new(),
+            read_clipboard: false,
+            pasted: None,
+            #[cfg(target_os = "android")]
+            waiting: None,
+        })
+    }
+
+    pub fn loading(&self) -> bool {
+        self.runner.batch.running()
+            || self.io.pending.is_some()
+            || self
+                .tabs
+                .iter()
+                .any(|d| d.pending.is_some() || d.socket.active())
+    }
+
+    fn add(&mut self, d: Draft) {
+        if self.tabs.len() >= 8 {
+            self.msg = "Maksimum 8 tab. Tutup satu tab dulu.".into();
+            return;
+        }
+        self.tabs.push(d);
+        self.active = self.tabs.len() - 1;
+        self.msg.clear();
+    }
+
+    fn blank(&self) -> Draft {
+        Draft::from(SavedRequest::new_in(
+            self.lib.collection.id.clone(),
+            String::new(),
+        ))
+    }
+
+    fn open(&mut self, r: SavedRequest) {
+        if let Some(i) = self.tabs.iter().position(|t| t.req.id == r.id) {
+            self.active = i;
+        } else {
+            self.add(Draft::from(r));
+        }
+    }
+
+    fn poll_tabs(&mut self) {
+        for d in &mut self.tabs {
+            d.socket.poll();
+            let Some(rx) = &d.pending else {
+                continue;
+            };
+            let mut out = match rx.try_recv() {
+                Ok(v) => v,
+                Err(std::sync::mpsc::TryRecvError::Empty) => continue,
+                Err(_) => Err("Tugas HTTP berhenti.".into()),
+            };
+            if let Ok(r) = &mut out {
+                if r.blocked {
+                    d.sent = None;
+                }
+                if !r.changes.is_empty() {
+                    match d.environment() {
+                        Ok(mut tab) => {
+                            let before = crate::edits::Edit::capture(d);
+                            tab.variables.extend(r.changes.drain(..));
+                            d.vars = serde_json::to_string_pretty(&tab.variables).unwrap();
+                            d.remember_change(before);
+                            self.remembered.clear();
+                        }
+                        Err(e) => r.log.push((false, format!("set_env gagal · {e}"))),
+                    }
+                }
+                d.console = !r.log.is_empty();
+            }
+            if let Some((req, start)) = d.sent.take() {
+                if let Err(e) = self.lib.record(
+                    req,
+                    out.as_ref().map(|r| r.status).unwrap_or(0),
+                    out.as_ref()
+                        .map(|r| r.duration_ms)
+                        .unwrap_or_else(|_| start.elapsed().as_millis() as i64),
+                ) {
+                    self.msg = e;
+                }
+                if self.dialog == 14 {
+                    self.ws.history = self.lib.history().unwrap_or_default();
+                }
+            }
+            d.result = Some(out.unwrap_or_else(|e| Reply {
+                status: 0,
+                duration_ms: 0,
+                pretty: None,
+                summary: "Gagal".into(),
+                ok: false,
+                text: e,
+                headers: String::new(),
+                ..Default::default()
+            }));
+            d.pending = None;
+        }
+    }
+
+    pub fn show(&mut self, ctx: &Context) {
+        theme::apply(ctx, self.settings.theme);
+        let font = self.settings.font as f32;
+        if TextStyle::Monospace.resolve(&ctx.style()).size != font {
+            ctx.style_mut(|style| {
+                style
+                    .text_styles
+                    .insert(TextStyle::Monospace, FontId::monospace(font));
+            });
+        }
+        if let Some(text) = self.pasted.take()
+            && self.dialog == 2
+        {
+            if self.io.page == 1 {
+                self.io.url = text.trim().into();
+            } else {
+                self.transfer = text;
+            }
+        }
+        self.poll_tabs();
+
+        let shortcut = std::mem::take(&mut self.shortcut);
+        let mut step = None;
+        if self.dialog == 0 {
+            match shortcut {
+                25 => self.launch_commands(),
+                26 => step = Some(false),
+                27 => step = Some(true),
+                _ => {}
+            }
+        }
+        let track = ctx.input(|i| {
+            i.pointer.any_released()
+                || !i.events.is_empty()
+                    && i.events.iter().any(|ev| {
+                        matches!(ev, Event::Text(_) | Event::Paste(_) | Event::Key { .. })
+                    })
+        });
+        #[cfg(target_os = "android")]
+        let track = track || crate::android::has_reply();
+        let before = if track && matches!(self.dialog, 0 | 10) {
+            let d = &self.tabs[self.active];
+            Some((d.req.id.clone(), crate::edits::Edit::capture(d)))
+        } else {
+            None
+        };
+
+        let size = ctx.screen_rect().size();
+        let wide = size.x >= 1100.;
+        self.show_top_bar(ctx, size, wide);
+        self.show_status_bar(ctx, size, &mut step);
+
+        if wide && self.side {
+            SidePanel::left("sidebar")
+                .exact_width(264.)
+                .resizable(false)
+                .frame(Frame::new().fill(colors().panel).inner_margin(14))
+                .show(ctx, |ui| self.library(ui));
+        }
+
+        self.show_workspace(ctx);
+        self.dialogs(ctx);
+
+        if let Some((id, before)) = before {
+            let d = &mut self.tabs[self.active];
+            if d.req.id == id {
+                d.remember_change(before);
+            }
+        }
+        if let Some(redo) = step {
+            self.tabs[self.active].step(redo);
+            self.remembered.clear();
+            ctx.request_repaint();
+        }
+
+        let edited = ctx
+            .data_mut(|data| data.remove_temp::<bool>(Id::new("native_edit")))
+            .unwrap_or_default();
+        let should_save = edited
+            || self.remembered.is_empty()
+            || ctx.input(|i| {
+                i.pointer.any_released()
+                    || i.events
+                        .iter()
+                        .any(|e| matches!(e, Event::Text(_) | Event::Key { .. } | Event::Paste(_)))
+            });
+        if should_save
+            && let Err(e) = self
+                .lib
+                .autosave(&self.tabs, self.active, &mut self.remembered)
+        {
+            self.msg = format!("Gagal menyimpan draft · {e}");
+        }
+    }
+
+    fn show_top_bar(&mut self, ctx: &Context, size: Vec2, wide: bool) {
+        TopBottomPanel::top("top")
+            .frame(
+                Frame::new()
+                    .fill(colors().panel)
+                    .inner_margin(Margin::symmetric(14, 7)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button("Koleksi").clicked() {
+                        if wide {
+                            self.side = !self.side;
+                        } else {
+                            self.dialog = 3;
+                        }
+                    }
+                    if size.x > 930. || (510. ..710.).contains(&size.x) {
+                        ui.add_space(9.);
+                        if let Some(logo) =
+                            ctx.data(|data| data.get_temp::<TextureHandle>(Id::new("reqkit_logo")))
+                        {
+                            ui.add(Image::new((logo.id(), vec2(40., 40.))).corner_radius(9));
+                        }
+                        ui.label(RichText::new("ReqKit").strong().size(21.));
+                    }
+                    if size.x >= 710. {
+                        self.tools(ui);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add(primary("+ Baru")).clicked() {
+                            self.add(self.blank());
+                        }
+                        if ui.button("Simpan").clicked() {
+                            let id = &self.tabs[self.active].req.id;
+                            self.target = self
+                                .lib
+                                .requests
+                                .iter()
+                                .find(|r| &r.id == id)
+                                .map(|r| r.collection_id.clone())
+                                .unwrap_or_else(|| self.lib.collection.id.clone());
+                            self.ws.group = self.tabs[self.active].req.group_id.clone();
+                            self.dialog = 1;
+                        }
+                        if ui.button("Impor / Ekspor").clicked() {
+                            self.dialog = 2;
+                            self.transfer.clear();
+                        }
+                    });
+                });
+            });
+        if size.x < 710. {
+            TopBottomPanel::top("tools").show(ctx, |ui| {
+                ui.horizontal(|ui| self.tools(ui));
+            });
+        }
+    }
+
+    fn show_status_bar(&mut self, ctx: &Context, size: Vec2, step: &mut Option<bool>) {
+        TopBottomPanel::bottom("status")
+            .frame(
+                Frame::new()
+                    .fill(colors().panel)
+                    .inner_margin(Margin::symmetric(14, 5)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button("Cari cepat").clicked() {
+                        self.launch_commands();
+                    }
+                    if ui.button("Pengaturan").clicked() {
+                        self.open_settings();
+                    }
+                    let d = &self.tabs[self.active];
+                    for (redo, label) in [(false, "Undo"), (true, "Redo")] {
+                        if ui
+                            .add_enabled(d.can_step(redo), Button::new(label))
+                            .clicked()
+                        {
+                            *step = Some(redo);
+                        }
+                    }
+                    if size.x > 770. {
+                        let net = self.settings.network;
+                        ui.label(
+                            RichText::new(format!("{} dtk", net.seconds))
+                                .color(colors().green)
+                                .size(12.),
+                        );
+                        if net.http1 {
+                            ui.colored_label(colors().accent, "HTTP/1.1");
+                        }
+                        match net.tls {
+                            crate::settings::Tls::V12 => {
+                                ui.colored_label(colors().accent, "TLS 1.2");
+                            }
+                            crate::settings::Tls::V13 => {
+                                ui.colored_label(colors().accent, "TLS 1.3");
+                            }
+                            _ => {}
+                        }
+                        if self.settings.enabled {
+                            ui.colored_label(colors().accent, "Skrip global");
+                        }
+                    }
+                    ui.add(
+                        Label::new(
+                            RichText::new(if self.msg.is_empty() {
+                                concat!(
+                                    "ReqKit ",
+                                    env!("CARGO_PKG_VERSION"),
+                                    "   ·   Draft dan riwayat disimpan lokal tanpa enkripsi"
+                                )
+                            } else {
+                                &self.msg
+                            })
+                            .color(colors().dim)
+                            .size(12.),
+                        )
+                        .truncate(),
+                    );
+                });
+            });
+    }
+
+    fn show_workspace(&mut self, ctx: &Context) {
+        CentralPanel::default()
+            .frame(
+                Frame::new()
+                    .fill(colors().bg)
+                    .inner_margin(Margin::symmetric(14, 6)),
+            )
+            .show(ctx, |ui| {
+                let mut close = None;
+                ScrollArea::horizontal().id_salt("tabs").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (i, d) in self.tabs.iter().enumerate() {
+                            let name = if d.req.name.is_empty() {
+                                "Baru"
+                            } else {
+                                &d.req.name
+                            };
+                            if colored_tab(
+                                ui,
+                                &format!(
+                                    "{}  {}",
+                                    if d.socket.active() {
+                                        "WS"
+                                    } else {
+                                        method_label(&d.req)
+                                    },
+                                    name.chars().take(17).collect::<String>()
+                                ),
+                                self.active == i,
+                                method_color(&d.req.method),
+                            ) {
+                                self.active = i;
+                            }
+                            if ui
+                                .add_enabled(d.pending.is_none(), Button::new("×").small())
+                                .clicked()
+                            {
+                                close = Some(i);
+                            }
+                            ui.separator();
+                        }
+                    });
+                });
+                if let Some(i) = close {
+                    self.tabs.remove(i);
+                    if self.tabs.is_empty() {
+                        self.tabs.push(self.blank());
+                    }
+                    if i < self.active {
+                        self.active -= 1;
+                    }
+                    self.active = self.active.min(self.tabs.len() - 1);
+                }
+
+                let d = &mut self.tabs[self.active];
+                let address = if d.req.url.trim().starts_with("{{") {
+                    rustman_core::template::substitute(
+                        &d.req.url,
+                        d.merged(self.lib.active_env()).ok().as_ref(),
+                    )
+                } else {
+                    d.req.url.clone()
+                };
+                let ws = d.socket.active() || is_socket(&address);
+                ui.push_id(d.req.id.clone(), |ui| {
+                    ui.horizontal(|ui| {
+                        let method = &d.req.method;
+                        let choice = ui.add_sized(
+                            [128., 44.],
+                            Button::new(
+                                RichText::new(if ws { "WS" } else { method.as_str() })
+                                    .strong()
+                                    .color(method_color(method)),
+                            ),
+                        );
+                        if !ws {
+                            let point = choice.rect.right_center() - vec2(12., 0.);
+                            ui.painter().add(Shape::convex_polygon(
+                                vec![
+                                    point + vec2(-5., -3.),
+                                    point + vec2(5., -3.),
+                                    point + vec2(0., 3.),
+                                ],
+                                method_color(method),
+                                Stroke::NONE,
+                            ));
+                        }
+                        if !ws && choice.clicked() {
+                            self.dialog = 10;
+                        }
+                        let width = (ui.available_width() - 107.).max(72.);
+                        let url = ui.add_sized(
+                            [width, 44.],
+                            TextEdit::singleline(&mut d.req.url)
+                                .interactive(!d.socket.active())
+                                .hint_text("https:// atau wss://")
+                                .margin(Margin::symmetric(10, 10)),
+                        );
+                        if !d.socket.active() {
+                            field(&url, &mut d.req.url, "URL", false, false);
+                        }
+                        let send = ui.add_enabled(
+                            d.pending.is_none() && d.files.pick.is_none(),
+                            primary(if d.socket.active() {
+                                "Putus"
+                            } else if ws {
+                                "Sambung"
+                            } else if d.pending.is_some() {
+                                "Proses…"
+                            } else {
+                                "Kirim  ↗"
+                            })
+                            .min_size(vec2(98., 44.)),
+                        );
+                        if d.pending.is_none()
+                            && (send.clicked()
+                                || url.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
+                        {
+                            self.msg = if d.socket.active() {
+                                d.socket.toggle(String::new(), self.settings.network)
+                            } else if ws {
+                                d.merged(self.lib.active_env()).and_then(|env| {
+                                    let url = rustman_core::template::substitute(
+                                        d.req.url.trim(),
+                                        Some(&env),
+                                    );
+                                    d.socket.toggle(url, self.settings.network)
+                                })
+                            } else {
+                                d.send_configured(self.lib.active_env(), &self.settings)
+                            }
+                            .err()
+                            .unwrap_or_default();
+                        }
+                    });
+                    let h = ui.available_height();
+                    let across = self.settings.columns(ui.available_width());
+                    if ws {
+                        live::socket(ui, d, h);
+                    } else if across {
+                        if request::split_panels(ui, d, h, &mut self.settings.split)
+                            && let Err(e) = self.settings.save(&self.lib.db)
+                        {
+                            self.msg = e;
+                        }
+                    } else {
+                        ScrollArea::vertical().id_salt("stack").show(ui, |ui| {
+                            let each = ((h - 10.) / 2.).max(240.);
+                            request::request(ui, d, each);
+                            response::show(ui, d, each);
+                        });
+                    }
+                });
+            });
+    }
+}
+
+#[cfg(target_os = "android")]
+impl App {
+    pub fn tabs_for_picker(&self) -> Option<(String, String)> {
+        self.tabs
+            .iter()
+            .find_map(|d| Some((d.req.id.clone(), d.files.pick.clone()?)))
+    }
+
+    pub fn file_result(&mut self, value: Result<Option<(String, String, Vec<u8>)>, String>) {
+        let Some((req, id)) = self.waiting.take() else {
+            return;
+        };
+        let total: usize = self.tabs.iter().map(|d| d.files.size()).sum();
+        let Some(d) = self
+            .tabs
+            .iter_mut()
+            .find(|d| d.req.id == req && d.files.pick.as_ref() == Some(&id))
+        else {
+            return;
+        };
+        d.files.pick = None;
+        self.msg = match value {
+            Err(e) => e,
+            Ok(None) => "Pemilihan file dibatalkan.".into(),
+            Ok(Some((name, mime, data))) => {
+                if total - d.files.data.get(&id).map_or(0, Vec::len) + data.len() > 32 * 1024 * 1024
+                {
+                    "Total file semua tab maksimal 32 MiB.".into()
+                } else {
+                    match d.files.attach(&mut d.req, &id, name, mime, data) {
+                        Ok(()) => "File siap dikirim.".into(),
+                        Err(e) => e,
+                    }
+                }
+            }
+        };
+        self.remembered.clear();
+    }
+}

@@ -1,0 +1,87 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+/* Begin PBXBuildFile section */
+ B10000000000000000000001 = {isa = PBXBuildFile; fileRef = F10000000000000000000001; };
+ B10000000000000000000003 = {isa = PBXBuildFile; fileRef = F10000000000000000000003; };
+ B10000000000000000000004 = {isa = PBXBuildFile; fileRef = F10000000000000000000004; };
+/* End PBXBuildFile section */
+/* Begin PBXFileReference section */
+ F10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tablet.swift; sourceTree = "<group>"; };
+ F10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+ F10000000000000000000004 = {isa = PBXFileReference; explicitFileType = archive.ar; path = libreqkit.a; sourceTree = BUILT_PRODUCTS_DIR; };
+ F10000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ReqKit.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ F10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Bridge.h; sourceTree = "<group>"; };
+ F10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+ F10000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build-rust.sh; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+/* Begin PBXGroup section */
+ A20000000000000000000001 = {isa = PBXGroup; children = (F10000000000000000000001, F10000000000000000000006, F10000000000000000000003, F10000000000000000000007, F10000000000000000000008, A20000000000000000000002,); sourceTree = "<group>"; };
+ A20000000000000000000002 = {isa = PBXGroup; name = Products; children = (F10000000000000000000005,F10000000000000000000004,); sourceTree = "<group>"; };
+/* End PBXGroup section */
+/* Begin PBXNativeTarget section */
+ A10000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = C10000000000000000000002; buildPhases = (D10000000000000000000001,D10000000000000000000002,D10000000000000000000003,D10000000000000000000004,); buildRules = (); dependencies = (); name = ReqKit; productName = ReqKit; productReference = F10000000000000000000005; productType = "com.apple.product-type.application"; };
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+ A00000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; TargetAttributes = {A10000000000000000000001 = {ProvisioningStyle = Automatic; }; }; }; buildConfigurationList = C10000000000000000000001; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en,Base,id,); mainGroup = A20000000000000000000001; productRefGroup = A20000000000000000000002; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000001 /* ReqKit */,); };
+/* End PBXProject section */
+/* Begin PBXShellScriptBuildPhase section */
+ D10000000000000000000001 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/build-rust.sh",); name = "Build Rust"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/libreqkit.a",); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "/bin/bash \"$SRCROOT/build-rust.sh\"\n"; };
+/* End PBXShellScriptBuildPhase section */
+/* Begin PBXSourcesBuildPhase section */
+ D10000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+/* Begin PBXFrameworksBuildPhase section */
+ D10000000000000000000003 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin PBXResourcesBuildPhase section */
+ D10000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000003,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+/* Begin XCBuildConfiguration section */
+ C20000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; }; name = Debug; };
+ C20000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
+ C20000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic;
+        PRODUCT_BUNDLE_IDENTIFIER = dev.vinrul.reqkit;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        TARGETED_DEVICE_FAMILY = 2;
+        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+        SUPPORTS_MACCATALYST = NO;
+        MARKETING_VERSION = 0.15.0;
+        CURRENT_PROJECT_VERSION = 19;
+        SWIFT_VERSION = 5.0;
+        SWIFT_OBJC_BRIDGING_HEADER = Bridge.h;
+        ENABLE_USER_SCRIPT_SANDBOXING = NO;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = Info.plist;
+        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+        LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+        OTHER_LDFLAGS = ("$(inherited)", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-framework", OpenGLES, "-framework", GLKit, "-lz", "-liconv",);
+ }; name = Debug; };
+ C20000000000000000000004 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic;
+        PRODUCT_BUNDLE_IDENTIFIER = dev.vinrul.reqkit;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        TARGETED_DEVICE_FAMILY = 2;
+        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+        SUPPORTS_MACCATALYST = NO;
+        MARKETING_VERSION = 0.15.0;
+        CURRENT_PROJECT_VERSION = 19;
+        SWIFT_VERSION = 5.0;
+        SWIFT_OBJC_BRIDGING_HEADER = Bridge.h;
+        ENABLE_USER_SCRIPT_SANDBOXING = NO;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = Info.plist;
+        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+        LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+        OTHER_LDFLAGS = ("$(inherited)", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-framework", OpenGLES, "-framework", GLKit, "-lz", "-liconv",);
+ }; name = Release; };
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+ C10000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (C20000000000000000000001,C20000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ C10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (C20000000000000000000003,C20000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+ };
+ rootObject = A00000000000000000000001;
+}
