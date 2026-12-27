@@ -100,7 +100,7 @@ impl App {
                             ui.add_space(4.);
                             ui.colored_label(
                                 colors().dim,
-                                "Pilih tema lalu ketuk Terapkan. Tema juga digunakan di editor Android.",
+                                "Pilih tema lalu ketuk Terapkan. Tema juga digunakan di editor native.",
                             );
                         }
                         0 => {

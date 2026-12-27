@@ -678,8 +678,8 @@ pub(super) fn field(
     multiline: bool,
     password: bool,
 ) {
-    #[cfg(target_os = "android")]
-    crate::android::field(response, text, hint, multiline, password);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    crate::display::field(response, text, hint, multiline, password);
 }
 
 pub(super) fn edit(ui: &mut Ui, text: &mut String, hint: &str) {

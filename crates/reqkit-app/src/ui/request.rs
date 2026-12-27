@@ -134,7 +134,7 @@ fn body_panel(ui: &mut Ui, d: &mut Draft, height: f32) {
             ui.label("Pilih format untuk menambahkan body.");
         }
         BodyType::FormData => form_panel(ui, d, h),
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         BodyType::Json => code::json_body(ui, &mut d.req.body, h),
         _ => area(ui, &mut d.req.body, "Masukkan body permintaan", h),
     }

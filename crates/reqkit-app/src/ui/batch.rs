@@ -438,7 +438,7 @@ impl App {
         });
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub(super) fn report_status(&mut self, code: i32, text: String) {
         self.runner.notice = match code {
             23 => "Laporan tersimpan.".into(),

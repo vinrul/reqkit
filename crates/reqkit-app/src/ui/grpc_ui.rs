@@ -204,7 +204,7 @@ impl App {
         let size = ctx.screen_rect().size();
         let mut close = false;
         let mut paste_req = false;
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         let mut pick_file = false;
 
         let modal = Modal::new(Id::new("grpc_proto")).show(ctx, |ui| {
@@ -219,7 +219,7 @@ impl App {
                 "Impor file .proto / .binpb (FileDescriptorSet) atau tempel definisi .proto langsung. Import standar google/protobuf/* didukung otomatis.",
             );
             ui.horizontal_wrapped(|ui| {
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", target_os = "ios"))]
                 if ui
                     .add_enabled(
                         d.files.pick.is_none(),
@@ -262,7 +262,7 @@ impl App {
             });
         });
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         if pick_file {
             d.files.pick = Some(PROTO_PICK_MARKER.into());
         }
@@ -629,9 +629,9 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
                         }
                     });
                     let editor_h = (height - 46.).max(70.);
-                    #[cfg(target_os = "android")]
+                    #[cfg(any(target_os = "android", target_os = "ios"))]
                     code::json_body(ui, &mut d.grpc.stream_input, editor_h);
-                    #[cfg(not(target_os = "android"))]
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     area(
                         ui,
                         &mut d.grpc.stream_input,
@@ -639,9 +639,9 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
                         editor_h,
                     );
                 } else {
-                    #[cfg(target_os = "android")]
+                    #[cfg(any(target_os = "android", target_os = "ios"))]
                     code::json_body(ui, &mut d.req.body, height);
-                    #[cfg(not(target_os = "android"))]
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     area(ui, &mut d.req.body, "Pesan JSON untuk gRPC\n{}", height);
                 }
             }

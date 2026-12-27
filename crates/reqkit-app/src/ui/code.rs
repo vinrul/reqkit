@@ -208,7 +208,7 @@ pub fn show(ui: &mut Ui, v: &mut Viewer, text: &str, mode: u8, h: f32, page_copy
     });
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub fn json_body(ui: &mut Ui, text: &mut String, h: f32) {
     let inner = Frame::new()
         .fill(colors().bg)

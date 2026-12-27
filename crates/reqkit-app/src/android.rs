@@ -4,52 +4,6 @@ use jni::{
     objects::{JByteArray, JClass, JObject, JString},
     sys::{jboolean, jstring},
 };
-use std::cell::RefCell;
-
-#[derive(Default)]
-struct Editor {
-    field: Option<egui::Id>,
-    launch: Option<String>,
-    reply: Option<String>,
-}
-
-thread_local! {
-    static EDIT: RefCell<Editor> = RefCell::default();
-}
-
-pub fn has_reply() -> bool {
-    EDIT.with_borrow(|e| e.reply.is_some())
-}
-
-pub fn field(r: &egui::Response, text: &mut String, hint: &str, multiline: bool, password: bool) {
-    EDIT.with_borrow_mut(|e| {
-        if e.field == Some(r.id)
-            && let Some(value) = e.reply.take()
-        {
-            *text = value;
-            r.ctx
-                .data_mut(|data| data.insert_temp(egui::Id::new("native_edit"), true));
-            e.field = None;
-            r.ctx.request_repaint();
-        }
-        if r.has_focus() {
-            r.surrender_focus();
-        }
-        if r.clicked() {
-            e.field = Some(r.id);
-            e.launch = Some(
-                serde_json::json!({
-                    "colors": crate::ui::theme::editor_colors(),
-                    "value": text,
-                    "hint": hint,
-                    "multiline": multiline,
-                    "password": password,
-                })
-                .to_string(),
-            );
-        }
-    });
-}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_init(
@@ -72,7 +26,7 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_draw(
     h: i32,
     d: f32,
 ) -> i32 {
-    display::draw(w, h, d) | EDIT.with_borrow(|e| if e.launch.is_some() { 16 } else { 0 })
+    display::draw(w, h, d)
 }
 
 #[unsafe(no_mangle)]
@@ -89,11 +43,7 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_input(
     } else {
         String::from(env.get_string(&s).unwrap())
     };
-    if k == 20 {
-        EDIT.with_borrow_mut(|e| e.reply = Some(text));
-    } else {
-        display::input(k, x, y, text);
-    }
+    display::input(k, x, y, text);
 }
 
 #[unsafe(no_mangle)]
@@ -116,7 +66,7 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_editor(
     env: JNIEnv,
     _: JClass,
 ) -> jstring {
-    EDIT.with_borrow_mut(|e| e.launch.take())
+    display::take_editor()
         .and_then(|s| env.new_string(s).ok())
         .map_or(std::ptr::null_mut(), JString::into_raw)
 }

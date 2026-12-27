@@ -83,7 +83,7 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
                 ui.selectable_value(&mut s.json_mode, false, "Teks");
                 ui.selectable_value(&mut s.json_mode, true, "JSON");
 
-                #[cfg(not(target_os = "android"))]
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if s.json_mode
                     && ui.button("Rapikan").clicked()
                     && let Ok(pretty) = crate::viewer::prettify(&s.input)
@@ -125,9 +125,9 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
         if s.variables {
             area(ui, &mut d.vars, "Variabel tab · JSON", height);
         } else if s.json_mode {
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             code::json_body(ui, &mut s.input, height);
-            #[cfg(not(target_os = "android"))]
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             area(ui, &mut s.input, "Pesan WebSocket · JSON\n{}", height);
         } else {
             area(ui, &mut s.input, "Pesan WebSocket", height);

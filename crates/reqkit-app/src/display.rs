@@ -5,7 +5,55 @@ use libloading::Library;
 use std::{cell::RefCell, path::Path, sync::Arc, time::Instant};
 
 // Every call is made on the platform's single graphics thread with GLES current.
-thread_local! { static VIEW:RefCell<Option<View>>=const{RefCell::new(None)}; }
+thread_local! {
+    static VIEW: RefCell<Option<View>> = const { RefCell::new(None) };
+    static EDIT: RefCell<Editor> = RefCell::default();
+}
+
+#[derive(Default)]
+struct Editor {
+    field: Option<egui::Id>,
+    launch: Option<String>,
+    reply: Option<String>,
+}
+
+pub fn has_reply() -> bool {
+    EDIT.with_borrow(|e| e.reply.is_some())
+}
+
+pub fn take_editor() -> Option<String> {
+    EDIT.with_borrow_mut(|e| e.launch.take())
+}
+
+pub fn field(r: &egui::Response, text: &mut String, hint: &str, multiline: bool, password: bool) {
+    EDIT.with_borrow_mut(|e| {
+        if e.field == Some(r.id)
+            && let Some(value) = e.reply.take()
+        {
+            *text = value;
+            r.ctx
+                .data_mut(|data| data.insert_temp(egui::Id::new("native_edit"), true));
+            e.field = None;
+            r.ctx.request_repaint();
+        }
+        if r.has_focus() {
+            r.surrender_focus();
+        }
+        if r.clicked() {
+            e.field = Some(r.id);
+            e.launch = Some(
+                serde_json::json!({
+                    "colors": crate::ui::theme::editor_colors(),
+                    "value": text,
+                    "hint": hint,
+                    "multiline": multiline,
+                    "password": password,
+                })
+                .to_string(),
+            );
+        }
+    });
+}
 struct View {
     ctx: egui::Context,
     app: App,
@@ -56,6 +104,10 @@ pub fn stop() {
     });
 }
 pub fn input(kind: i32, x: f32, y: f32, text: String) {
+    if kind == 20 {
+        EDIT.with_borrow_mut(|e| e.reply = Some(text));
+        return;
+    }
     VIEW.with_borrow_mut(|v| {
         let Some(v) = v else { return };
         let pos = pos2(x, y);
@@ -81,7 +133,6 @@ pub fn input(kind: i32, x: f32, y: f32, text: String) {
             6 => events.push(Event::Cut),
             7 => v.app.pasted = Some(text),
             25..=27 => v.app.shortcut = kind,
-            #[cfg(target_os = "android")]
             22..=24 => v.app.document_status(kind, text),
             8 => events.push(Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
@@ -164,17 +215,16 @@ pub fn draw(w: i32, h: i32, d: f32) -> i32 {
         if std::mem::take(&mut v.app.read_clipboard) {
             flags |= 4;
         }
-        #[cfg(target_os = "android")]
-        if v.app.waiting.is_none() {
-            if let Some((req, id)) = v.app.tabs_for_picker() {
-                v.app.waiting = Some((req, id));
-                flags |= 32;
-            }
+        if EDIT.with_borrow(|e| e.launch.is_some()) {
+            flags |= 16;
         }
-        #[cfg(target_os = "android")]
+        if v.app.waiting.is_none()
+            && let Some((req, id)) = v.app.tabs_for_picker()
         {
-            flags |= std::mem::take(&mut v.app.io.action);
+            v.app.waiting = Some((req, id));
+            flags |= 32;
         }
+        flags |= std::mem::take(&mut v.app.io.action);
         if v.app.loading()
             || out
                 .viewport_output
@@ -187,7 +237,6 @@ pub fn draw(w: i32, h: i32, d: f32) -> i32 {
     })
 }
 
-#[cfg(target_os = "android")]
 pub fn picked(value: Result<Option<(String, String, Vec<u8>)>, String>) {
     VIEW.with_borrow_mut(|v| {
         if let Some(v) = v {
@@ -196,11 +245,10 @@ pub fn picked(value: Result<Option<(String, String, Vec<u8>)>, String>) {
     });
 }
 
-#[cfg(target_os = "android")]
 pub fn output() -> Option<(String, Vec<u8>)> {
     VIEW.with_borrow_mut(|v| v.as_mut()?.app.io.output.take())
 }
-#[cfg(target_os = "android")]
+
 pub fn imported(data: Vec<u8>, folder: bool) {
     VIEW.with_borrow_mut(|v| {
         if let Some(v) = v {

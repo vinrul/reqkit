@@ -8,6 +8,8 @@
  B10000000000000000000001 = {isa = PBXBuildFile; fileRef = F10000000000000000000001; };
  B10000000000000000000003 = {isa = PBXBuildFile; fileRef = F10000000000000000000003; };
  B10000000000000000000004 = {isa = PBXBuildFile; fileRef = F10000000000000000000004; };
+ B10000000000000000000009 = {isa = PBXBuildFile; fileRef = F10000000000000000000009; };
+ B10000000000000000000010 = {isa = PBXBuildFile; fileRef = F10000000000000000000010; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
  F10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tablet.swift; sourceTree = "<group>"; };
@@ -17,9 +19,11 @@
  F10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Bridge.h; sourceTree = "<group>"; };
  F10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
  F10000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build-rust.sh; sourceTree = "<group>"; };
+ F10000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorSheet.swift; sourceTree = "<group>"; };
+ F10000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Documents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXGroup section */
- A20000000000000000000001 = {isa = PBXGroup; children = (F10000000000000000000001, F10000000000000000000006, F10000000000000000000003, F10000000000000000000007, F10000000000000000000008, A20000000000000000000002,); sourceTree = "<group>"; };
+ A20000000000000000000001 = {isa = PBXGroup; children = (F10000000000000000000001, F10000000000000000000009, F10000000000000000000010, F10000000000000000000006, F10000000000000000000003, F10000000000000000000007, F10000000000000000000008, A20000000000000000000002,); sourceTree = "<group>"; };
  A20000000000000000000002 = {isa = PBXGroup; name = Products; children = (F10000000000000000000005,F10000000000000000000004,); sourceTree = "<group>"; };
 /* End PBXGroup section */
 /* Begin PBXNativeTarget section */
@@ -32,7 +36,7 @@
  D10000000000000000000001 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/build-rust.sh",); name = "Build Rust"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/libreqkit.a",); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "/bin/bash \"$SRCROOT/build-rust.sh\"\n"; };
 /* End PBXShellScriptBuildPhase section */
 /* Begin PBXSourcesBuildPhase section */
- D10000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
+ D10000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001, B10000000000000000000009, B10000000000000000000010,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 /* Begin PBXFrameworksBuildPhase section */
  D10000000000000000000003 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };

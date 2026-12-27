@@ -331,7 +331,7 @@ impl App {
         }
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub fn document_status(&mut self, code: i32, text: String) {
         self.io.busy = false;
         self.io.output = None;

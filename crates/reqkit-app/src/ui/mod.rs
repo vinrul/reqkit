@@ -63,7 +63,7 @@ pub struct App {
     ws: workspace_ui::Workspace,
     pub read_clipboard: bool,
     pub pasted: Option<String>,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub waiting: Option<(String, String)>,
 }
 
@@ -112,7 +112,7 @@ impl App {
             item_id: String::new(),
             read_clipboard: false,
             pasted: None,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             waiting: None,
         })
     }
@@ -272,8 +272,8 @@ impl App {
                         matches!(ev, Event::Text(_) | Event::Paste(_) | Event::Key { .. })
                     })
         });
-        #[cfg(target_os = "android")]
-        let track = track || crate::android::has_reply();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let track = track || crate::display::has_reply();
         let before = if track && matches!(self.dialog, 0 | 10) {
             let d = &self.tabs[self.active];
             Some((d.req.id.clone(), crate::edits::Edit::capture(d)))
@@ -957,7 +957,7 @@ impl App {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 impl App {
     pub fn tabs_for_picker(&self) -> Option<(String, String)> {
         self.tabs

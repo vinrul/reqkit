@@ -153,7 +153,7 @@ pub(super) fn apply(ctx: &Context, t: Theme) {
     ctx.set_visuals(v);
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) fn editor_colors() -> [i32; 7] {
     let c = colors();
     [c.bg, c.text, c.dim, c.accent, c.green, c.orange, c.blue]

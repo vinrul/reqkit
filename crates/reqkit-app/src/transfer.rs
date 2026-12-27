@@ -218,7 +218,7 @@ impl Transfer {
         self.action = action;
         self.error.clear();
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     pub fn receive(&mut self, folder: bool, bytes: Vec<u8>) {
         self.busy = false;
         self.start(move || {
