@@ -276,7 +276,9 @@ impl App {
         let mut close = false;
 
         let modal = Modal::new(Id::new("transfer_dialog")).show(ctx, |ui| {
-            ui.set_width((ctx.screen_rect().width() - 48.).min(610.));
+            let w = modal_width(ctx.screen_rect().size(), 610.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             if modal_header(ui, "Impor / Ekspor", can_close) {
                 close = true;
             }

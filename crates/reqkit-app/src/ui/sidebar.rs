@@ -34,6 +34,11 @@ impl App {
         }
         edit(ui, &mut self.search, "Cari permintaan");
         let needle = self.search.to_lowercase();
+        let active_id = self
+            .tabs
+            .get(self.active)
+            .map(|d| d.req.id.clone())
+            .unwrap_or_default();
         let mut open = None;
         let mut menu = None;
         let mut folder_menu = None;
@@ -54,13 +59,8 @@ impl App {
                         c.name
                     );
                     ui.horizontal(|ui| {
-                        if ui
-                            .add_sized(
-                                [ui.available_width() - 49., 42.],
-                                Button::new(title).selected(selected).truncate(),
-                            )
-                            .clicked()
-                        {
+                        let w = (ui.available_width() - 50.).max(60.);
+                        if left_aligned_button(ui, w, 42., title, selected).clicked() {
                             self.lib.collection = c.clone();
                         }
                         if ui.add_sized([42., 42.], Button::new("…")).clicked() {
@@ -71,7 +71,9 @@ impl App {
                         continue;
                     }
                     if count == 0 && needle.is_empty() {
-                        ui.colored_label(colors().dim, "Belum ada permintaan");
+                        ui.indent((&c.id, "empty"), |ui| {
+                            ui.colored_label(colors().dim, "Belum ada permintaan");
+                        });
                     }
 
                     let folders = self.lib.folders(&c.id);
@@ -83,13 +85,15 @@ impl App {
                             ui.horizontal(|ui| {
                                 ui.add_space(6.);
                                 let label = format!("{}  {}", if folded { "+" } else { "−" }, path);
-                                if ui
-                                    .add_sized(
-                                        [ui.available_width() - 49., 40.],
-                                        Button::new(RichText::new(label).color(colors().accent))
-                                            .truncate(),
-                                    )
-                                    .clicked()
+                                let w = (ui.available_width() - 50.).max(60.);
+                                if left_aligned_button(
+                                    ui,
+                                    w,
+                                    40.,
+                                    RichText::new(label).color(colors().accent),
+                                    false,
+                                )
+                                .clicked()
                                 {
                                     if folded {
                                         self.ws.folded.remove(id);
@@ -119,21 +123,16 @@ impl App {
                                 }
                                 ui.horizontal(|ui| {
                                     let name = if r.name.is_empty() { &r.url } else { &r.name };
-                                    let button = Button::new(
-                                        RichText::new(format!("{}  {}", method_label(r), name))
-                                            .size(13.)
-                                            .color(request_badge_color(r)),
-                                    )
-                                    .truncate()
-                                    .frame(false);
-                                    let reserve = if show_arrows { 89. } else { 49. };
-                                    if ui
-                                        .add_sized(
-                                            [(ui.available_width() - reserve).max(60.), 42.],
-                                            button,
-                                        )
-                                        .clicked()
-                                    {
+                                    let reserve = if show_arrows { 92. } else { 50. };
+                                    let row_w = (ui.available_width() - reserve).max(60.);
+                                    if sidebar_request_row(
+                                        ui,
+                                        row_w,
+                                        method_label(r),
+                                        name,
+                                        request_badge_color(r),
+                                        r.id == active_id,
+                                    ) {
                                         open = Some(r.clone());
                                     }
                                     if show_arrows {
@@ -185,4 +184,98 @@ impl App {
             }
         }
     }
+}
+
+fn left_aligned_button(
+    ui: &mut Ui,
+    width: f32,
+    height: f32,
+    text: impl Into<WidgetText>,
+    selected: bool,
+) -> Response {
+    ui.allocate_ui_with_layout(
+        vec2(width, height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_max_width(width);
+            ui.add(
+                Button::new(text)
+                    .selected(selected)
+                    .min_size(vec2(width, height))
+                    .truncate(),
+            )
+        },
+    )
+    .inner
+}
+
+fn sidebar_request_row(
+    ui: &mut Ui,
+    width: f32,
+    method: &str,
+    name: &str,
+    badge_color: Color32,
+    active: bool,
+) -> bool {
+    let height = 42.;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+
+    if ui.is_rect_visible(rect) {
+        let c = colors();
+        let painter = ui.painter_at(rect);
+
+        if active {
+            let fill = c
+                .panel
+                .lerp_to_gamma(c.accent, if c.light { 0.12 } else { 0.18 });
+            painter.rect_filled(rect, 7., fill);
+            painter.rect_stroke(
+                rect,
+                7.,
+                Stroke::new(1_f32, c.accent.gamma_multiply(0.55)),
+                StrokeKind::Inside,
+            );
+        } else if response.hovered() {
+            let fill = c
+                .panel
+                .lerp_to_gamma(c.accent, if c.light { 0.07 } else { 0.11 });
+            painter.rect_filled(rect, 7., fill);
+        }
+
+        let pad_x = 6.;
+        let method_galley = ui.fonts(|f| {
+            f.layout_no_wrap(
+                method.to_owned(),
+                FontId::proportional(11.5),
+                badge_color,
+            )
+        });
+        let method_y = rect.center().y - method_galley.size().y / 2.;
+        let method_col_w = method_galley.size().x.max(38.);
+        painter.galley(
+            pos2(rect.left() + pad_x, method_y),
+            method_galley,
+            badge_color,
+        );
+
+        let name_left = rect.left() + pad_x + method_col_w + 6.;
+        let name_w = (rect.right() - 6. - name_left).max(20.);
+        let name_color = if active { c.accent } else { c.text };
+        let mut job = text::LayoutJob::single_section(
+            name.to_owned(),
+            TextFormat::simple(FontId::proportional(13.), name_color),
+        );
+        job.wrap = text::TextWrapping {
+            max_width: name_w,
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('…'),
+        };
+        let name_galley = ui.fonts(|f| f.layout_job(job));
+        let name_y = rect.center().y - name_galley.size().y / 2.;
+        painter.galley(pos2(name_left, name_y), name_galley, name_color);
+    }
+
+    response.clicked()
 }

@@ -23,7 +23,9 @@ impl App {
         let mut cancel = false;
 
         let modal = Modal::new(Id::new("preferences")).show(ctx, |ui| {
-            ui.set_width((size.x - 56.).min(580.));
+            let w = modal_width(size, 580.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             if modal_header(ui, "Pengaturan", true) {
                 cancel = true;
             }
@@ -50,9 +52,11 @@ impl App {
                             use crate::settings::Theme::*;
                             ui.strong("Tema aplikasi");
                             ui.add_space(4.);
-                            for row in [[Violet, Amber, Midnight], [Nord, Dracula, Light]] {
-                                ui.columns(3, |cols| {
-                                    for (ui, t) in cols.iter_mut().zip(row) {
+                            let all_themes = [Violet, Amber, Midnight, Nord, Dracula, Light];
+                            let cols_n = if ui.available_width() < 360. { 2 } else { 3 };
+                            for row in all_themes.chunks(cols_n) {
+                                ui.columns(cols_n, |cols| {
+                                    for (ui, &t) in cols.iter_mut().zip(row) {
                                         let c = theme::palette(t);
                                         let (rect, r) = ui.allocate_exact_size(
                                             vec2(ui.available_width(), 93.),

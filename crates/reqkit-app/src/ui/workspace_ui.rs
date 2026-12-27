@@ -45,7 +45,7 @@ impl App {
             colors().dim,
             "Gunakan {{base}} di URL. Variabel tab dengan nama sama diutamakan.",
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.add(primary("+ Environment")).clicked() {
                 self.item_id.clear();
                 self.new_name.clear();
@@ -69,23 +69,32 @@ impl App {
                     } else {
                         e.name.clone()
                     };
+                    let compact_row = ui.available_width() < 340.;
+                    let action_w = if compact_row { 64. } else { 76. };
+                    let name_w = (ui.available_width() - action_w * 2. - 16.).max(90.);
                     if ui
                         .add_sized(
-                            [(ui.available_width() - 168.).max(120.), 42.],
+                            [name_w, 42.],
                             Button::new(label).selected(e.is_active).truncate(),
                         )
                         .clicked()
                     {
                         activate = Some(e.id.clone());
                     }
-                    if ui.button("Edit").clicked() {
+                    if ui
+                        .add_sized([action_w, 40.], Button::new("Edit"))
+                        .clicked()
+                    {
                         self.item_id = e.id.clone();
                         self.new_name = e.name.clone();
                         self.ws.env_json =
                             serde_json::to_string_pretty(&e.variables).unwrap_or_default();
                         self.dialog = 12;
                     }
-                    if ui.add(danger("Hapus")).clicked() {
+                    if ui
+                        .add_sized([action_w, 40.], danger("Hapus").min_size(vec2(action_w, 40.)))
+                        .clicked()
+                    {
                         self.item_id = e.id.clone();
                         self.new_name = e.name.clone();
                         self.dialog = 13;
@@ -194,7 +203,9 @@ impl App {
         let mut cancel = false;
 
         let modal = Modal::new(Id::new(("workspace", which))).show(ctx, |ui| {
-            ui.set_width((ctx.screen_rect().width() - 48.).min(560.));
+            let w = modal_width(ctx.screen_rect().size(), 560.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             if modal_header(ui, title, true) {
                 cancel = true;
             }

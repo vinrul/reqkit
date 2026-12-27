@@ -61,6 +61,161 @@ pub fn configure(ctx: &Context) {
     ctx.set_style(style);
 }
 
+pub(super) const PHONE_BREAKPOINT: f32 = 600.;
+
+pub(super) fn is_phone(size: Vec2) -> bool {
+    size.x < PHONE_BREAKPOINT
+}
+
+/// Responsive modal content width that leaves clean backdrop margins on phones,
+/// portrait tablets, and landscape tablets without letting content overflow.
+pub(super) fn modal_width(size: Vec2, max_landscape: f32) -> f32 {
+    let portrait = size.x < size.y;
+    let (cap, margin) = if is_phone(size) {
+        (max_landscape.min(500.), 62.)
+    } else if portrait {
+        (max_landscape.min(520.), 88.)
+    } else {
+        (max_landscape, 72.)
+    };
+    (size.x - margin)
+        .clamp(220., cap)
+        .min((size.x - 44.).max(200.))
+}
+
+/// Compact 2-tab segmented switcher for narrow/phone screens (Request vs Response/Stream).
+pub(super) fn pane_switcher(
+    ui: &mut Ui,
+    show_right: &mut bool,
+    left_label: &str,
+    right_label: &str,
+    right_badge: Option<(&str, Color32)>,
+) {
+    let total_w = ui.available_width().max(180.);
+    let h = 38.;
+    let c = colors();
+    let (rect, _) = ui.allocate_exact_size(vec2(total_w, h), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 9., c.panel);
+    painter.rect_stroke(rect, 9., Stroke::new(1_f32, c.edge), StrokeKind::Inside);
+
+    let pad = 3.;
+    let inner = rect.shrink(pad);
+    let half_w = (inner.width() - pad) / 2.;
+    let left_rect = Rect::from_min_size(inner.min, vec2(half_w, inner.height()));
+    let right_rect = Rect::from_min_size(
+        pos2(left_rect.right() + pad, inner.top()),
+        vec2(half_w, inner.height()),
+    );
+
+    let left_resp = ui
+        .interact(left_rect, ui.id().with("pane_left"), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    let right_resp = ui
+        .interact(right_rect, ui.id().with("pane_right"), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+
+    if left_resp.clicked() {
+        *show_right = false;
+    }
+    if right_resp.clicked() {
+        *show_right = true;
+    }
+
+    let paint_seg = |seg_rect: Rect, active: bool, hovered: bool| {
+        if active {
+            let fill = c
+                .panel
+                .lerp_to_gamma(c.accent, if c.light { 0.14 } else { 0.22 });
+            painter.rect_filled(seg_rect, 7., fill);
+            painter.rect_stroke(
+                seg_rect,
+                7.,
+                Stroke::new(1_f32, c.accent.gamma_multiply(0.75)),
+                StrokeKind::Inside,
+            );
+        } else if hovered {
+            let fill = c
+                .panel
+                .lerp_to_gamma(c.edge, if c.light { 0.22 } else { 0.35 });
+            painter.rect_filled(seg_rect, 7., fill);
+        }
+    };
+
+    paint_seg(left_rect, !*show_right, left_resp.hovered());
+    paint_seg(right_rect, *show_right, right_resp.hovered());
+
+    painter.text(
+        left_rect.center(),
+        Align2::CENTER_CENTER,
+        left_label,
+        FontId::proportional(13.5),
+        if !*show_right { c.accent } else { c.dim },
+    );
+
+    if let Some((badge, badge_color)) = right_badge {
+        let label_g = ui.fonts(|f| {
+            f.layout_no_wrap(
+                right_label.to_owned(),
+                FontId::proportional(13.5),
+                if *show_right { c.accent } else { c.dim },
+            )
+        });
+        let badge_g = ui.fonts(|f| {
+            f.layout_no_wrap(badge.to_owned(), FontId::proportional(11.), badge_color)
+        });
+        let gap = 6.;
+        let pill_w = badge_g.size().x + 10.;
+        let total = label_g.size().x + gap + pill_w;
+        if total <= right_rect.width() - 10. {
+            let start_x = right_rect.center().x - total / 2.;
+            let label_pos = pos2(start_x, right_rect.center().y - label_g.size().y / 2.);
+            let pill_rect = Rect::from_min_size(
+                pos2(
+                    start_x + label_g.size().x + gap,
+                    right_rect.center().y - 9.5,
+                ),
+                vec2(pill_w, 19.),
+            );
+            painter.galley(
+                label_pos,
+                label_g,
+                if *show_right { c.accent } else { c.dim },
+            );
+            painter.rect_filled(
+                pill_rect,
+                5.,
+                c.panel
+                    .lerp_to_gamma(badge_color, if c.light { 0.14 } else { 0.22 }),
+            );
+            painter.galley(
+                pos2(
+                    pill_rect.center().x - badge_g.size().x / 2.,
+                    pill_rect.center().y - badge_g.size().y / 2.,
+                ),
+                badge_g,
+                badge_color,
+            );
+        } else {
+            painter.text(
+                right_rect.center(),
+                Align2::CENTER_CENTER,
+                right_label,
+                FontId::proportional(13.5),
+                if *show_right { c.accent } else { c.dim },
+            );
+        }
+    } else {
+        painter.text(
+            right_rect.center(),
+            Align2::CENTER_CENTER,
+            right_label,
+            FontId::proportional(13.5),
+            if *show_right { c.accent } else { c.dim },
+        );
+    }
+}
+
 pub(super) fn panel() -> Frame {
     Frame::new()
         .fill(colors().panel)
@@ -92,6 +247,67 @@ pub(super) fn secondary(label: &str) -> Button<'_> {
     Button::new(RichText::new(label).color(colors().text))
         .corner_radius(8)
         .min_size(vec2(82., 40.))
+}
+
+/// Crisp vector hamburger (drawer) button, optionally paired with a text label.
+pub(super) fn drawer_menu_button(ui: &mut Ui, label: Option<&str>, active: bool) -> Response {
+    let icon_w = 16.;
+    let height = if label.is_some() { 40. } else { 38. };
+    let galley = label.map(|text| {
+        ui.fonts(|f| {
+            f.layout_no_wrap(
+                text.to_owned(),
+                TextStyle::Button.resolve(ui.style()),
+                colors().text,
+            )
+        })
+    });
+    let width = if let Some(g) = &galley {
+        12. + icon_w + 8. + g.size().x + 12.
+    } else {
+        40.
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact_selectable(&response, active);
+        let painter = ui.painter();
+        painter.rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
+        painter.rect_stroke(
+            rect,
+            visuals.corner_radius,
+            visuals.bg_stroke,
+            StrokeKind::Inside,
+        );
+
+        let icon_cx = if galley.is_some() {
+            rect.left() + 12. + icon_w / 2.
+        } else {
+            rect.center().x
+        };
+        let cy = rect.center().y;
+        let half = icon_w / 2.;
+        let icon_color = if active {
+            colors().accent
+        } else {
+            visuals.fg_stroke.color
+        };
+        let stroke = Stroke::new(2.0_f32, icon_color);
+        for dy in [-5.0_f32, 0.0, 5.0] {
+            painter.line_segment(
+                [pos2(icon_cx - half, cy + dy), pos2(icon_cx + half, cy + dy)],
+                stroke,
+            );
+        }
+
+        if let Some(g) = galley {
+            let text_pos = pos2(rect.left() + 12. + icon_w + 8., cy - g.size().y / 2.);
+            painter.galley(text_pos, g, visuals.fg_stroke.color);
+        }
+    }
+
+    response
 }
 
 /// Crisp vector close button (`X`) independent of font glyph coverage.

@@ -117,7 +117,11 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
             );
         });
 
-        let height = (h * 0.27).clamp(80., 190.);
+        let height = if h < 340. {
+            (h * 0.30).clamp(64., 116.)
+        } else {
+            (h * 0.27).clamp(80., 190.)
+        };
         if s.variables {
             area(ui, &mut d.vars, "Variabel tab · JSON", height);
         } else if s.json_mode {

@@ -145,7 +145,9 @@ impl App {
         let mut selected = None;
         let mut close = false;
         let modal = Modal::new(Id::new("commands")).show(ctx, |ui| {
-            ui.set_width((size.x - 52.).min(680.));
+            let w = modal_width(size, 680.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             ui.horizontal(|ui| {
                 ui.heading(RichText::new("Cari cepat").strong());
                 ui.colored_label(colors().dim, "Ctrl+K");
@@ -177,16 +179,17 @@ impl App {
                 .max_height(height)
                 .auto_shrink([false, false])
                 .show_rows(ui, 42., hits.len(), |ui, range| {
+                    let group_w = if ui.available_width() < 360. { 72. } else { 92. };
                     for i in range {
                         let h = &hits[i];
                         ui.horizontal(|ui| {
                             ui.add_sized(
-                                [92., 42.],
-                                Label::new(RichText::new(h.group).color(colors().accent)),
+                                [group_w, 42.],
+                                Label::new(RichText::new(h.group).color(colors().accent)).truncate(),
                             );
                             if ui
                                 .add_sized(
-                                    [ui.available_width(), 42.],
+                                    [ui.available_width().max(80.), 42.],
                                     Button::new(&h.label).truncate(),
                                 )
                                 .clicked()

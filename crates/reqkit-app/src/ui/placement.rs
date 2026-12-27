@@ -119,7 +119,9 @@ impl App {
         let mut cancel = false;
         let mut commit = false;
         let modal=Modal::new(Id::new("request_destination")).show(ctx,|ui|{
-            ui.set_width((size.x-54.).min(510.));
+            let w = modal_width(size, 510.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             let (title,action)=match d.mode{
                 Mode::New=>("Permintaan baru","Buat permintaan"),
                 Mode::Move=>("Pindahkan permintaan","Pindahkan"),

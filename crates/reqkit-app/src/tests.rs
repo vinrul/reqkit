@@ -131,6 +131,33 @@ fn egui_tablet_layouts() {
 }
 
 #[test]
+fn egui_phone_layouts() {
+    let path = test_dir();
+    let mut app = ui::App::new(&path).unwrap();
+    let ctx = egui::Context::default();
+    ui::configure(&ctx);
+    for (w, h) in [
+        (360., 780.),
+        (390., 844.),
+        (412., 915.),
+        (360., 420.),
+        (800., 360.),
+    ] {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(w, h),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run(raw, |c| app.show(c));
+        assert!(output.shapes.len() > 15, "phone {w}x{h} should render");
+    }
+    drop(app);
+    std::fs::remove_dir_all(path).unwrap();
+}
+
+#[test]
 fn named_collections() {
     let path = test_dir();
     let mut lib = Library::open(&path).unwrap();

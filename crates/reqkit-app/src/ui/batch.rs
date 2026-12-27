@@ -85,7 +85,9 @@ impl App {
         let mut close = false;
 
         let modal = Modal::new(Id::new("runner")).show(ctx, |ui| {
-            ui.set_width((size.x - 50.).min(870.));
+            let w = modal_width(size, 870.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             if modal_header(ui, "Collection Runner", can_close) {
                 close = true;
             }

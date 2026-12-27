@@ -4,11 +4,12 @@ use crate::grpc::{RpcKind, Schema, StreamLogKind};
 pub(super) const PROTO_PICK_MARKER: &str = "__grpc_proto__";
 
 impl App {
-    pub(super) fn show_grpc_workspace(&mut self, ui: &mut Ui, h: f32) {
+    pub(super) fn show_grpc_workspace(&mut self, ui: &mut Ui) {
         let mut trigger_reflect = false;
         let mut trigger_proto_modal = false;
         let mut fill_sample = false;
 
+        let compact = is_phone(ui.ctx().screen_rect().size());
         let d = &mut self.tabs[self.active];
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
@@ -38,7 +39,11 @@ impl App {
                     )
                 });
 
-            let picker_w = (ui.available_width() - 360.).clamp(200., 460.);
+            let picker_w = if compact {
+                ui.available_width().max(180.)
+            } else {
+                (ui.available_width() - 360.).clamp(200., 460.)
+            };
             let picker_btn = ui.add_enabled(
                 !d.grpc.streaming(),
                 Button::new(RichText::new(format!("{selected_text}    ")).color(selected_color))
@@ -122,7 +127,7 @@ impl App {
         }
 
         ui.add_space(4.);
-        let body_h = (h - 56.).max(180.);
+        let body_h = ui.available_height().max(160.);
         let kind = d.grpc.active_kind();
         let streaming_ui = d.grpc.streaming() || kind.is_streaming();
         let across = self.settings.columns(ui.available_width());
@@ -139,6 +144,45 @@ impl App {
             {
                 self.msg = e;
             }
+        } else if compact {
+            let badge = if d.grpc.streaming() {
+                Some(("Live".to_owned(), colors().green))
+            } else if d.pending.is_some() {
+                Some(("…".to_owned(), colors().accent))
+            } else if streaming_ui && !d.grpc.stream_logs.is_empty() {
+                Some((d.grpc.stream_logs.len().to_string(), colors().blue))
+            } else {
+                d.result.as_ref().map(|r| {
+                    (
+                        if r.ok { "OK".into() } else { "Err".into() },
+                        if r.ok { colors().green } else { colors().fail },
+                    )
+                })
+            };
+            pane_switcher(
+                ui,
+                &mut d.phone_response,
+                "Pesan",
+                if streaming_ui { "Stream" } else { "Respons" },
+                badge.as_ref().map(|(s, c)| (s.as_str(), *c)),
+            );
+            ui.add_space(4.);
+            let pane_h = ui.available_height().max(160.);
+            ScrollArea::vertical()
+                .id_salt(("grpc_phone_pane", d.phone_response, d.page))
+                .auto_shrink([false, false])
+                .max_height(pane_h)
+                .show(ui, |ui| {
+                    if d.phone_response {
+                        if streaming_ui {
+                            grpc_stream_pane(ui, d, pane_h);
+                        } else {
+                            response::show(ui, d, pane_h);
+                        }
+                    } else {
+                        grpc_request_pane(ui, d, pane_h, streaming_ui, &mut self.msg);
+                    }
+                });
         } else {
             ScrollArea::vertical().id_salt("grpc_stack").show(ui, |ui| {
                 let each = ((body_h - 10.) / 2.).max(240.);
@@ -164,7 +208,9 @@ impl App {
         let mut pick_file = false;
 
         let modal = Modal::new(Id::new("grpc_proto")).show(ctx, |ui| {
-            ui.set_width((size.x - 52.).min(620.));
+            let modal_w = modal_width(size, 620.);
+            ui.set_width(modal_w);
+            ui.set_max_width(modal_w);
             if modal_header(ui, "Muat skema .proto / descriptor", true) {
                 close = true;
             }
@@ -240,12 +286,14 @@ impl App {
 
         let modal = Modal::new(Id::new("grpc_method_modal")).show(ctx, |ui| {
             let d = &mut self.tabs[self.active];
-            ui.set_width((size.x - 52.).min(600.));
+            let modal_w = modal_width(size, 580.);
+            ui.set_width(modal_w);
+            ui.set_max_width(modal_w);
             if modal_header(ui, "Pilih Method gRPC", true) {
                 close = true;
             }
             if !d.grpc.status_note.is_empty() {
-                ui.colored_label(colors().dim, &d.grpc.status_note);
+                ui.add(Label::new(RichText::new(&d.grpc.status_note).color(colors().dim)).wrap());
             }
 
             let Some(schema) = d.grpc.schema.clone() else {
@@ -287,57 +335,25 @@ impl App {
                 format!("{} dari {} method", filtered.len(), schema.methods.len()),
             );
 
-            let list_h = (size.y - 290.).clamp(160., 460.);
+            let max_list_h = (size.y - 300.).clamp(160., 440.);
+            let item_pitch = 54. + ui.spacing().item_spacing.y;
+            let list_h = ((schema.methods.len().max(1) as f32) * item_pitch + 4.)
+                .clamp(120., max_list_h);
             ScrollArea::vertical()
                 .id_salt("grpc_method_list")
                 .auto_shrink([false, false])
                 .max_height(list_h)
                 .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
+                    ui.set_max_width(modal_w);
+                    let row_w = ui.available_width().min(modal_w).max(180.);
                     if filtered.is_empty() {
                         ui.colored_label(colors().dim, "Tidak ada method yang cocok.");
                     }
                     for m in filtered {
                         let selected = d.grpc.selected_method == m.full_path;
-                        let badge_color = rpc_kind_color(m.kind);
-                        let name = m.full_path.trim_start_matches('/');
-                        ui.horizontal(|ui| {
-                            let badge = Frame::new()
-                                .fill(colors().panel.lerp_to_gamma(
-                                    badge_color,
-                                    if colors().light { 0.14 } else { 0.20 },
-                                ))
-                                .stroke(Stroke::new(1_f32, badge_color.gamma_multiply(0.55)))
-                                .corner_radius(6)
-                                .inner_margin(Margin::symmetric(8, 6));
-                            badge.show(ui, |ui| {
-                                ui.set_min_width(96.);
-                                ui.with_layout(
-                                    Layout::centered_and_justified(Direction::LeftToRight),
-                                    |ui| {
-                                        ui.label(
-                                            RichText::new(m.kind.label())
-                                                .strong()
-                                                .size(12.)
-                                                .color(badge_color),
-                                        );
-                                    },
-                                );
-                            });
-                            let btn = Button::new(RichText::new(name).color(if selected {
-                                colors().accent
-                            } else {
-                                colors().text
-                            }))
-                            .selected(selected)
-                            .truncate();
-                            if ui
-                                .add_sized([ui.available_width(), 44.], btn)
-                                .clicked()
-                            {
-                                chosen = Some(m.full_path.clone());
-                            }
-                        });
+                        if grpc_method_row(ui, row_w, &m.full_path, m.kind, selected) {
+                            chosen = Some(m.full_path.clone());
+                        }
                     }
                 });
 
@@ -379,6 +395,107 @@ impl App {
             self.tabs[self.active].grpc.show_method_modal = false;
         }
     }
+}
+
+fn grpc_method_row(
+    ui: &mut Ui,
+    width: f32,
+    full_path: &str,
+    kind: RpcKind,
+    selected: bool,
+) -> bool {
+    let row_h = 54.;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, row_h), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+
+    if ui.is_rect_visible(rect) {
+        let c = colors();
+        let badge_color = rpc_kind_color(kind);
+        let painter = ui.painter_at(rect);
+
+        let bg = if selected {
+            c.panel
+                .lerp_to_gamma(c.accent, if c.light { 0.10 } else { 0.18 })
+        } else if response.hovered() {
+            c.panel
+                .lerp_to_gamma(c.accent, if c.light { 0.06 } else { 0.10 })
+        } else {
+            c.bg.lerp_to_gamma(c.panel, 0.35)
+        };
+        let border = if selected {
+            Stroke::new(1.5_f32, c.accent)
+        } else if response.hovered() {
+            Stroke::new(1_f32, c.accent.gamma_multiply(0.55))
+        } else {
+            Stroke::new(1_f32, c.edge)
+        };
+
+        painter.rect_filled(rect, 8., bg);
+        painter.rect_stroke(rect, 8., border, StrokeKind::Inside);
+
+        let badge_w = if width < 340. { 94. } else { 104. };
+        let badge_h = 28.;
+        let badge_rect = Rect::from_min_size(
+            pos2(rect.left() + 10., rect.center().y - badge_h / 2.),
+            vec2(badge_w, badge_h),
+        );
+        let badge_bg = c
+            .panel
+            .lerp_to_gamma(badge_color, if c.light { 0.14 } else { 0.22 });
+        painter.rect_filled(badge_rect, 6., badge_bg);
+        painter.rect_stroke(
+            badge_rect,
+            6.,
+            Stroke::new(1_f32, badge_color.gamma_multiply(0.55)),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            badge_rect.center(),
+            Align2::CENTER_CENTER,
+            kind.label(),
+            FontId::proportional(12.),
+            badge_color,
+        );
+
+        let text_left = badge_rect.right() + 12.;
+        let text_w = (rect.right() - 12. - text_left).max(40.);
+        let trimmed = full_path.trim_start_matches('/');
+        let primary_color = if selected { c.accent } else { c.text };
+
+        let layout_line = |text: &str, size: f32, color: Color32| {
+            let mut job = text::LayoutJob::single_section(
+                text.to_owned(),
+                TextFormat::simple(FontId::proportional(size), color),
+            );
+            job.wrap = text::TextWrapping {
+                max_width: text_w,
+                max_rows: 1,
+                break_anywhere: true,
+                overflow_character: Some('…'),
+            };
+            ui.fonts(|f| f.layout_job(job))
+        };
+
+        if let Some((service, method)) = trimmed.rsplit_once('/') {
+            let method_galley = layout_line(method, 14.5, primary_color);
+            let service_galley = layout_line(service, 12., c.dim);
+            let method_h = method_galley.size().y;
+            let total_h = method_h + 2. + service_galley.size().y;
+            let top = rect.center().y - total_h / 2.;
+            painter.galley(pos2(text_left, top), method_galley, primary_color);
+            painter.galley(
+                pos2(text_left, top + method_h + 2.),
+                service_galley,
+                c.dim,
+            );
+        } else {
+            let galley = layout_line(trimmed, 14.5, primary_color);
+            let top = rect.center().y - galley.size().y / 2.;
+            painter.galley(pos2(text_left, top), galley, primary_color);
+        }
+    }
+
+    response.clicked()
 }
 
 fn rpc_kind_color(kind: RpcKind) -> Color32 {
@@ -662,5 +779,85 @@ fn log_tag(kind: StreamLogKind) -> &'static str {
         StreamLogKind::Received => "MASUK",
         StreamLogKind::Info => "INFO",
         StreamLogKind::Error => "ERROR",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_schema() -> Schema {
+        let proto = r#"
+syntax = "proto3";
+package demo;
+service ReqKitTestService {
+  rpc BidiStream (stream Msg) returns (stream Msg);
+  rpc ClientStream (stream Msg) returns (Msg);
+  rpc UnaryCall (Msg) returns (Msg);
+  rpc ServerStream (Msg) returns (stream Msg);
+  rpc VeryLongMethodNameForTruncationVerification (Msg) returns (Msg);
+}
+message Msg { string text = 1; }
+"#;
+        Schema::from_proto_source("demo.proto", proto).expect("valid sample proto")
+    }
+
+    #[test]
+    fn grpc_method_modal_fits_portrait_and_landscape_without_overflow() {
+        let dir = std::env::temp_dir().join(format!("reqkit-grpc-ui-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = App::new(&dir).unwrap();
+        let schema = sample_schema();
+        {
+            let d = &mut app.tabs[app.active];
+            d.grpc.apply_schema(schema, &mut d.req.url);
+            d.grpc.status_note = "Reflection · 47.84.137.49:50051 · 5 method siap".into();
+            d.grpc.show_method_modal = true;
+        }
+
+        let ctx = Context::default();
+        widgets::configure(&ctx);
+
+        for screen_size in [
+            vec2(360., 780.),
+            vec2(412., 915.),
+            vec2(600., 960.),
+            vec2(1280., 800.),
+        ] {
+            let expected_inner_w = modal_width(screen_size, 580.);
+            let mut modal_rect = Rect::NOTHING;
+
+            for _ in 0..3 {
+                let raw = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, screen_size)),
+                    ..Default::default()
+                };
+                let _ = ctx.run(raw, |ctx| {
+                    app.grpc_method_dialog(ctx);
+                    if let Some(rect) = ctx.memory(|m| m.area_rect(Id::new("grpc_method_modal"))) {
+                        modal_rect = rect;
+                    }
+                });
+            }
+
+            assert!(
+                modal_rect.width() > 0.0,
+                "modal should render for {screen_size:?}"
+            );
+            // Modal must stay strictly inside screen bounds with visible margin on both sides
+            assert!(
+                modal_rect.left() >= 12.0 && modal_rect.right() <= screen_size.x - 12.0,
+                "modal overflowed screen {screen_size:?}: {modal_rect:?}"
+            );
+            // Outer width = inner width + 2 * window_margin (18) + small stroke tolerance
+            assert!(
+                modal_rect.width() <= expected_inner_w + 42.0,
+                "modal inflated past expected width for {screen_size:?}: actual={}, expected_inner={}",
+                modal_rect.width(),
+                expected_inner_w
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

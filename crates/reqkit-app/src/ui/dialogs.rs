@@ -4,12 +4,14 @@ impl App {
     pub(super) fn methods(&mut self, ctx: &Context) {
         let mut close = false;
         let modal = Modal::new(Id::new("methods")).show(ctx, |ui| {
-            ui.set_width((ctx.screen_rect().width() - 48.).min(440.));
+            let w = modal_width(ctx.screen_rect().size(), 440.);
+            ui.set_width(w);
+            ui.set_max_width(w);
             if modal_header(ui, "Metode HTTP", true) {
                 close = true;
             }
             let current = &mut self.tabs[self.active].req.method;
-            let cell_w = ((ui.available_width() - 16.) / 3.).max(96.);
+            let cell_w = ((ui.available_width() - 16.) / 3.).max(72.);
             for row in HttpMethod::all().chunks(3) {
                 ui.horizontal(|ui| {
                     for m in row {
@@ -42,8 +44,9 @@ impl App {
         let mut cancel = false;
 
         let modal = Modal::new(Id::new(("manage", self.dialog))).show(ctx, |ui| {
-            let width = (ctx.screen_rect().width() - 48.).min(440.);
+            let width = modal_width(ctx.screen_rect().size(), 440.);
             ui.set_width(width);
+            ui.set_max_width(width);
             if rename {
                 if modal_header(ui, &format!("Ubah nama {kind}"), true) {
                     cancel = true;
@@ -210,6 +213,9 @@ impl App {
     }
 
     pub(super) fn dialogs(&mut self, ctx: &Context) {
+        if self.dialog == 34 {
+            return;
+        }
         if self.dialog == 33 {
             return self.runner_dialog(ctx);
         }
@@ -239,7 +245,7 @@ impl App {
         }
 
         let which = self.dialog;
-        let w = (ctx.screen_rect().width() - 48.).min(540.);
+        let w = modal_width(ctx.screen_rect().size(), 540.);
         let title = match which {
             1 => "Simpan permintaan",
             3 => "Koleksi",
@@ -250,6 +256,7 @@ impl App {
 
         let modal = Modal::new(Id::new(("modal", which))).show(ctx, |ui| {
             ui.set_width(w);
+            ui.set_max_width(w);
             if modal_header(ui, title, true) {
                 cancel = true;
             }
