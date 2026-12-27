@@ -50,7 +50,7 @@
  C20000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic;
         PRODUCT_BUNDLE_IDENTIFIER = dev.vinrul.reqkit;
         PRODUCT_NAME = "$(TARGET_NAME)";
-        TARGETED_DEVICE_FAMILY = 2;
+        TARGETED_DEVICE_FAMILY = "1,2";
         SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
         SUPPORTS_MACCATALYST = NO;
         MARKETING_VERSION = 0.15.0;
@@ -67,7 +67,7 @@
  C20000000000000000000004 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic;
         PRODUCT_BUNDLE_IDENTIFIER = dev.vinrul.reqkit;
         PRODUCT_NAME = "$(TARGET_NAME)";
-        TARGETED_DEVICE_FAMILY = 2;
+        TARGETED_DEVICE_FAMILY = "1,2";
         SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
         SUPPORTS_MACCATALYST = NO;
         MARKETING_VERSION = 0.15.0;
