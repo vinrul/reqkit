@@ -3,26 +3,26 @@ use rustman_core::domain::environment::AppEnvironment;
 
 pub(super) fn scripts(ui: &mut Ui, d: &mut Draft, h: f32) {
     ui.horizontal_wrapped(|ui| {
-        if tab(ui, "Pra-request", !d.testing) {
+        if tab(ui, "Pre-request", !d.testing) {
             d.testing = false;
         }
-        if tab(ui, "Tes", d.testing) {
+        if tab(ui, "Tests", d.testing) {
             d.testing = true;
         }
-        ui.checkbox(&mut d.trusted, "Aktifkan");
+        ui.checkbox(&mut d.trusted, "Enable");
         let script = if d.testing {
             &mut d.req.test_script
         } else {
             &mut d.req.pre_request_script
         };
         if ui
-            .add_enabled(script.is_empty(), Button::new("Contoh"))
+            .add_enabled(script.is_empty(), Button::new("Example"))
             .clicked()
         {
             *script = if d.testing {
-                "test(\"Status OK\", response.status == 200)\nprint(\"Tes selesai\")"
+                "test(\"Status OK\", response.status == 200)\nprint(\"Tests done\")"
             } else {
-                "set_header(\"X-ReqKit\", \"Android\")\nprint(\"Header siap\")"
+                "set_header(\"X-ReqKit\", \"Mobile\")\nprint(\"Header ready\")"
             }
             .into();
         }
@@ -30,9 +30,9 @@ pub(super) fn scripts(ui: &mut Ui, d: &mut Draft, h: f32) {
     ui.colored_label(
         colors().dim,
         if d.trusted {
-            "set_env menyimpan variabel di tab ini."
+            "set_env saves variables on this tab."
         } else {
-            "Periksa kedua skrip sebelum mengaktifkan."
+            "Review both scripts before enabling."
         },
     );
     if d.testing {
@@ -56,7 +56,7 @@ fn format_ws_log_line(line: &str, pretty_json: bool) -> String {
     if !pretty_json {
         return line.to_owned();
     }
-    for prefix in ["MASUK   ", "KIRIM   "] {
+    for prefix in ["RECV    ", "SENT    "] {
         if let Some(body) = line.strip_prefix(prefix)
             && let Ok(pretty) = crate::viewer::prettify(body)
         {
@@ -72,29 +72,29 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
     panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
-            if tab(ui, "Pesan", !s.variables) {
+            if tab(ui, "Message", !s.variables) {
                 s.variables = false;
             }
-            if tab(ui, "Variabel", s.variables) {
+            if tab(ui, "Variables", s.variables) {
                 s.variables = true;
             }
             if !s.variables {
                 ui.separator();
-                ui.selectable_value(&mut s.json_mode, false, "Teks");
+                ui.selectable_value(&mut s.json_mode, false, "Text");
                 ui.selectable_value(&mut s.json_mode, true, "JSON");
 
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if s.json_mode
-                    && ui.button("Rapikan").clicked()
+                    && ui.button("Format").clicked()
                     && let Ok(pretty) = crate::viewer::prettify(&s.input)
                 {
                     s.input = pretty;
                 }
 
                 let send_label = if s.json_mode {
-                    "Kirim JSON"
+                    "Send JSON"
                 } else {
-                    "Kirim teks"
+                    "Send text"
                 };
                 if ui.add_enabled(s.connected, primary(send_label)).clicked() {
                     let payload = rustman_core::template::substitute(&s.input, merged_env.as_ref());
@@ -108,11 +108,11 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
                     colors().dim
                 },
                 if s.connected {
-                    "● Tersambung"
+                    "● Connected"
                 } else if s.active() {
-                    "Menyambungkan…"
+                    "Connecting…"
                 } else {
-                    "Terputus"
+                    "Disconnected"
                 },
             );
         });
@@ -123,28 +123,28 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
             (h * 0.27).clamp(80., 190.)
         };
         if s.variables {
-            area(ui, &mut d.vars, "Variabel tab · JSON", height);
+            area(ui, &mut d.vars, "Tab variables · JSON", height);
         } else if s.json_mode {
             #[cfg(any(target_os = "android", target_os = "ios"))]
             code::json_body(ui, &mut s.input, height);
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            area(ui, &mut s.input, "Pesan WebSocket · JSON\n{}", height);
+            area(ui, &mut s.input, "WebSocket message · JSON\n{}", height);
         } else {
-            area(ui, &mut s.input, "Pesan WebSocket", height);
+            area(ui, &mut s.input, "WebSocket message", height);
         }
 
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.strong("WebSocket");
-            if ui.button("Bersihkan").clicked() {
+            if ui.button("Clear").clicked() {
                 s.lines.clear();
             }
-            if ui.button("Salin").clicked() {
+            if ui.button("Copy").clicked() {
                 ui.ctx()
                     .copy_text(s.lines.iter().cloned().collect::<Vec<_>>().join("\n"));
             }
             if ui
-                .add(Button::new("JSON rapi").selected(s.pretty_log))
+                .add(Button::new("Pretty JSON").selected(s.pretty_log))
                 .clicked()
             {
                 s.pretty_log = !s.pretty_log;
@@ -159,9 +159,9 @@ pub(super) fn socket(ui: &mut Ui, d: &mut Draft, active_env: Option<&AppEnvironm
                     let display = format_ws_log_line(line, s.pretty_log);
                     ui.add(
                         Label::new(RichText::new(display).monospace().color(
-                            if line.starts_with("MASUK") {
+                            if line.starts_with("RECV") {
                                 colors().green
-                            } else if line.starts_with("Gagal") {
+                            } else if line.starts_with("Failed") {
                                 colors().fail
                             } else {
                                 colors().accent

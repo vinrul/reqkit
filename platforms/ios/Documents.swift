@@ -36,7 +36,7 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
 
     func openDocument(folder: Bool, from presenter: UIViewController?) {
         guard let presenter else {
-            onDocumentStatus(22, "Pemilih dokumen tidak tersedia.")
+            onDocumentStatus(22, "Document picker is unavailable.")
             return
         }
         let types: [UTType] = folder ? [.folder] : [.item]
@@ -49,7 +49,7 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
 
     func pickAttachment(from presenter: UIViewController?) {
         guard let presenter else {
-            onPicked("Pemilih file tidak tersedia.", nil, nil)
+            onPicked("File picker is unavailable.", nil, nil)
             return
         }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
@@ -61,7 +61,7 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
 
     func exportDocument(name: String, data: Data, from presenter: UIViewController?) {
         guard let presenter else {
-            onDocumentStatus(22, "Tidak dapat membuka lokasi ekspor.")
+            onDocumentStatus(22, "Unable to open export destination.")
             return
         }
         let safeName = name
@@ -77,7 +77,7 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
             try data.write(to: tempFile, options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: tempDir)
-            onDocumentStatus(22, "Gagal menyiapkan file ekspor.")
+            onDocumentStatus(22, "Failed to prepare export file.")
             return
         }
 
@@ -145,13 +145,13 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
                 }
             } catch StorageError.tooLarge {
                 DispatchQueue.main.async {
-                    self.onDocumentStatus(22, "Batas impor 10 MiB, 2.000 entri dan 40 tingkat folder.")
+                    self.onDocumentStatus(22, "Import limit is 10 MiB, 2,000 entries, and 40 folder levels.")
                 }
             } catch {
                 DispatchQueue.main.async {
                     self.onDocumentStatus(
                         22,
-                        "Gagal membaca dokumen. Pastikan file berformat UTF-8 dan bisa dibuka."
+                        "Failed to read document. Ensure the file is valid UTF-8 and accessible."
                     )
                 }
             }
@@ -185,13 +185,13 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
                 }
             } catch StorageError.tooLarge {
                 DispatchQueue.main.async {
-                    self.onDocumentStatus(22, "Batas impor 10 MiB, 2.000 entri dan 40 tingkat folder.")
+                    self.onDocumentStatus(22, "Import limit is 10 MiB, 2,000 entries, and 40 folder levels.")
                 }
             } catch {
                 DispatchQueue.main.async {
                     self.onDocumentStatus(
                         22,
-                        "Gagal membaca dokumen. Pastikan file berformat UTF-8 dan bisa dibuka."
+                        "Failed to read document. Ensure the file is valid UTF-8 and accessible."
                     )
                 }
             }
@@ -217,11 +217,11 @@ final class DocumentCoordinator: NSObject, UIDocumentPickerDelegate {
                 }
             } catch StorageError.tooLarge {
                 DispatchQueue.main.async {
-                    self.onPicked("Ukuran file melebihi 10 MiB.", nil, nil)
+                    self.onPicked("File size exceeds 10 MiB.", nil, nil)
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.onPicked("File tidak bisa dibaca. Silakan pilih ulang.", nil, nil)
+                    self.onPicked("Unable to read file. Please select it again.", nil, nil)
                 }
             }
         }

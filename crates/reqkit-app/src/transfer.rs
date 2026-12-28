@@ -16,11 +16,11 @@ pub type Preview = (&'static str, ImportOutcome);
 pub const LIMIT: usize = 10 * 1024 * 1024;
 pub fn parse(text: &str) -> Result<Preview, String> {
     if text.len() > LIMIT {
-        return Err("Dokumen melebihi 10 MiB.".into());
+        return Err("Document exceeds 10 MiB.".into());
     }
     let result = FormatRegistry::standard().import_with_format(text)?;
     if result.1.collections.is_empty() {
-        return Err("Dokumen tidak berisi koleksi.".into());
+        return Err("Document does not contain a collection.".into());
     }
     Ok(result)
 }
@@ -48,7 +48,7 @@ pub fn fetch_with(
 ) -> Result<Preview, String> {
     let expanded = rustman_core::template::substitute(&url, env.as_ref());
     let parsed =
-        reqwest::Url::parse(expanded.trim()).map_err(|_| "Periksa URL dan environment aktif.")?;
+        reqwest::Url::parse(expanded.trim()).map_err(|_| "Check URL and active environment.")?;
     if !matches!(parsed.scheme(), "https" | "http")
         || rustman_core::template::has_placeholder(&expanded)
     {
@@ -61,7 +61,7 @@ pub fn fetch_with(
     if !header.trim().is_empty() {
         let (name, value) = header
             .split_once(':')
-            .ok_or("Gunakan format Nama-Header: nilai")?;
+            .ok_or("Use Header-Name: value format")?;
         if name.trim().is_empty()
             || value.trim().is_empty()
             || header.contains(['\r', '\n'])
@@ -70,7 +70,7 @@ pub fn fetch_with(
                 env.as_ref(),
             ))
         {
-            return Err("Periksa header dan variabel environment.".into());
+            return Err("Check header and environment variables.".into());
         }
         what.headers.push(KeyValue {
             key: name.trim().into(),
@@ -89,7 +89,7 @@ pub fn fetch_with(
             timeout: network.timeout(),
         };
         match source::fetch(&transport(network)?, what, env.as_ref(), &options).await? {
-            source::Fetched::Unchanged => Err("Server tidak mengembalikan dokumen baru.".into()),
+            source::Fetched::Unchanged => Err("Server did not return a new document.".into()),
             source::Fetched::Read(out) => Ok(("URL", out)),
         }
     })
@@ -117,7 +117,7 @@ impl Library {
         envs: bool,
     ) -> Result<usize, String> {
         if out.collections.is_empty() {
-            return Err("Koleksi tidak ditemukan.".into());
+            return Err("Collection not found.".into());
         }
         let mut names = self
             .collections
@@ -132,7 +132,7 @@ impl Library {
             let id = if merge {
                 self.collection.id.clone()
             } else {
-                let c = Collection::new(unique(&mut names, &tree.collection.name, "Koleksi impor"));
+                let c = Collection::new(unique(&mut names, &tree.collection.name, "Imported collection"));
                 store::create_collection(&tx, &c)?;
                 first.get_or_insert(c.clone());
                 c.id
@@ -209,7 +209,7 @@ impl Transfer {
             Ok(Ok(result)) => self.preview = Some(result),
             Ok(Err(e)) => self.error = e,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(_) => self.error = "Impor terhenti.".into(),
+            Err(_) => self.error = "Import interrupted.".into(),
         }
         self.pending = None;
     }
@@ -225,7 +225,7 @@ impl Transfer {
             if folder {
                 project(&bytes)
             } else {
-                parse(std::str::from_utf8(&bytes).map_err(|_| "Pilih file teks UTF-8.")?)
+                parse(std::str::from_utf8(&bytes).map_err(|_| "Select a UTF-8 text file.")?)
             }
         });
     }

@@ -26,13 +26,13 @@ impl App {
             let w = modal_width(size, 580.);
             ui.set_width(w);
             ui.set_max_width(w);
-            if modal_header(ui, "Pengaturan", true) {
+            if modal_header(ui, "Settings", true) {
                 cancel = true;
             }
             let editor = &mut self.preferences;
             let s = &mut editor.draft;
             ui.horizontal_wrapped(|ui| {
-                for (i, title) in ["Jaringan", "Tampilan", "Skrip global", "Tema"]
+                for (i, title) in ["Network", "Appearance", "Global scripts", "Theme", "About"]
                     .iter()
                     .enumerate()
                 {
@@ -50,7 +50,7 @@ impl App {
                     match editor.page {
                         3 => {
                             use crate::settings::Theme::*;
-                            ui.strong("Tema aplikasi");
+                            ui.strong("App theme");
                             ui.add_space(4.);
                             let all_themes = [Violet, Amber, Midnight, Nord, Dracula, Light];
                             let cols_n = if ui.available_width() < 360. { 2 } else { 3 };
@@ -100,66 +100,100 @@ impl App {
                             ui.add_space(4.);
                             ui.colored_label(
                                 colors().dim,
-                                "Pilih tema lalu ketuk Terapkan. Tema juga digunakan di editor native.",
+                                "Choose a theme and tap Apply. The theme is also used in the native editor.",
                             );
                         }
+                        4 => {
+                            ui.strong("ReqKit");
+                            ui.add_space(4.);
+                            Frame::new()
+                                .fill(colors().bg)
+                                .stroke(Stroke::new(1_f32, colors().edge))
+                                .corner_radius(10)
+                                .inner_margin(14)
+                                .show(ui, |ui| {
+                                    ui.set_min_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        ui.colored_label(colors().dim, "Version");
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                ui.label(
+                                                    RichText::new(concat!(
+                                                        "v",
+                                                        env!("CARGO_PKG_VERSION")
+                                                    ))
+                                                    .strong()
+                                                    .monospace()
+                                                    .color(colors().accent),
+                                                );
+                                            },
+                                        );
+                                    });
+                                    ui.add_space(4.);
+                                    ui.colored_label(
+                                        colors().dim,
+                                        "Native HTTP, WebSocket, and gRPC API testing client. Drafts and history are stored locally without encryption.",
+                                    );
+                                });
+                        }
                         0 => {
-                            ui.strong("Batas waktu");
+                            ui.strong("Timeout");
                             ui.horizontal_wrapped(|ui| {
                                 for t in [5, 15, 30, 60, 120, 300] {
                                     ui.selectable_value(
                                         &mut s.network.seconds,
                                         t,
-                                        format!("{t} dtk"),
+                                        format!("{t}s"),
                                     );
                                 }
                             });
                             let mut secs = u32::from(s.network.seconds);
-                            if modern_slider(ui, &mut secs, 1..=300, " dtk", false) {
+                            if modern_slider(ui, &mut secs, 1..=300, "s", false) {
                                 s.network.seconds = secs as u16;
                             }
                             ui.add_space(4.);
-                            ui.strong("Versi HTTP");
+                            ui.strong("HTTP version");
                             ui.horizontal_wrapped(|ui| {
-                                ui.selectable_value(&mut s.network.http1, false, "Otomatis");
-                                ui.selectable_value(&mut s.network.http1, true, "HTTP/1.1 saja");
+                                ui.selectable_value(&mut s.network.http1, false, "Automatic");
+                                ui.selectable_value(&mut s.network.http1, true, "HTTP/1.1 only");
                             });
                             ui.add_space(4.);
-                            ui.strong("Versi TLS");
+                            ui.strong("TLS version");
                             ui.horizontal_wrapped(|ui| {
-                                ui.selectable_value(&mut s.network.tls, Tls::Auto, "Otomatis");
+                                ui.selectable_value(&mut s.network.tls, Tls::Auto, "Automatic");
                                 ui.selectable_value(&mut s.network.tls, Tls::V12, "TLS 1.2");
                                 ui.selectable_value(&mut s.network.tls, Tls::V13, "TLS 1.3");
                             });
                             ui.add_space(4.);
                             ui.colored_label(
                                 colors().dim,
-                                "HTTPS otomatis memakai HTTP/2 jika tersedia. WebSocket memakai HTTP/1.1 dan batas waktu hanya saat menyambung. Sertifikat selalu diverifikasi.",
+                                "HTTPS automatically uses HTTP/2 when available. WebSocket uses HTTP/1.1 and applies the timeout during handshake. Certificates are always verified.",
                             );
                         }
                         1 => {
-                            ui.strong("Posisi request dan respons");
+                            ui.strong("Request & response layout");
                             ui.horizontal_wrapped(|ui| {
                                 for (mode, name) in [
-                                    (LayoutMode::Auto, "Otomatis"),
-                                    (LayoutMode::Columns, "Berdampingan"),
-                                    (LayoutMode::Rows, "Atas & bawah"),
+                                    (LayoutMode::Auto, "Automatic"),
+                                    (LayoutMode::Columns, "Side by side"),
+                                    (LayoutMode::Rows, "Stacked"),
                                 ] {
                                     ui.selectable_value(&mut s.layout, mode, name);
                                 }
                             });
                             ui.colored_label(
                                 colors().dim,
-                                "Saat ruang terlalu sempit, respons muncul di bawah request.",
+                                "On narrow screens, response appears below the request or in its own tab.",
                             );
                             ui.add_space(4.);
-                            ui.strong("Lebar panel request");
+                            ui.strong("Request panel width");
                             let mut split = u32::from(s.split);
                             if modern_slider(ui, &mut split, 30..=70, "%", false) {
                                 s.split = split as u8;
                             }
                             ui.separator();
-                            ui.strong("Ukuran teks kode");
+                            ui.strong("Code font size");
                             ui.horizontal_wrapped(|ui| {
                                 for n in [12, 14, 16, 18, 20] {
                                     ui.selectable_value(&mut s.font, n, n.to_string());
@@ -182,17 +216,17 @@ impl App {
                         _ => {
                             ui.checkbox(
                                 &mut s.enabled,
-                                "Aktifkan untuk request HTTP dari editor dan Runner",
+                                "Enable for HTTP requests from the editor and Runner",
                             );
                             ui.colored_label(
                                 colors().dim,
-                                "Skrip global berjalan sebelum skrip request pada setiap tahap. Tersimpan tanpa enkripsi. Hindari kredensial di dalam skrip.",
+                                "Global scripts run before request scripts at each stage. Stored without encryption. Avoid putting credentials inside scripts.",
                             );
                             ui.horizontal_wrapped(|ui| {
-                                if tab(ui, "Pra-request", !editor.test) {
+                                if tab(ui, "Pre-request", !editor.test) {
                                     editor.test = false;
                                 }
-                                if tab(ui, "Tes", editor.test) {
+                                if tab(ui, "Tests", editor.test) {
                                     editor.test = true;
                                 }
                                 let code = if editor.test {
@@ -200,21 +234,21 @@ impl App {
                                 } else {
                                     &mut s.pre
                                 };
-                                if ui.add_enabled(code.is_empty(), Button::new("Contoh")).clicked()
+                                if ui.add_enabled(code.is_empty(), Button::new("Example")).clicked()
                                 {
                                     *code = if editor.test {
                                         "test(\"Status 200\", response.status == 200)"
                                     } else {
-                                        "print(\"Mulai request\")"
+                                        "print(\"Starting request\")"
                                     }
                                     .into();
                                 }
                             });
                             let h = (size.y - 400.).clamp(96., 205.);
                             if editor.test {
-                                area(ui, &mut s.test, "Tes global", h);
+                                area(ui, &mut s.test, "Global tests", h);
                             } else {
-                                area(ui, &mut s.pre, "Pra-request global", h);
+                                area(ui, &mut s.pre, "Global pre-request", h);
                             }
                         }
                     }
@@ -226,7 +260,7 @@ impl App {
             ui.separator();
             ui.add_space(4.);
             ui.horizontal(|ui| {
-                if editor.page != 2 && ui.add(secondary("Setelan awal")).clicked() {
+                if matches!(editor.page, 0 | 1 | 3) && ui.add(secondary("Reset")).clicked() {
                     if editor.page == 0 {
                         s.network = Default::default();
                     } else if editor.page == 3 {
@@ -238,7 +272,7 @@ impl App {
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(primary("Terapkan")).clicked() {
+                    if ui.add(primary("Apply")).clicked() {
                         match s.save(&self.lib.db) {
                             Ok(()) => {
                                 self.settings = s.clone();
@@ -249,7 +283,7 @@ impl App {
                             Err(e) => editor.error = e,
                         }
                     }
-                    if ui.add(secondary("Batal")).clicked() {
+                    if ui.add(secondary("Cancel")).clicked() {
                         cancel = true;
                     }
                 });

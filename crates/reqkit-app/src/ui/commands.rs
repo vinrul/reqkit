@@ -47,12 +47,12 @@ impl App {
             }
         };
         for (name, action) in [
-            ("Request baru", Action::New),
-            ("Koleksi baru", Action::Create),
-            ("Pengaturan", Action::Settings),
-            ("Ganti tema", Action::Theme),
-            ("Environment", Action::Env),
-            ("Impor / Ekspor", Action::Import),
+            ("New request", Action::New),
+            ("New collection", Action::Create),
+            ("Settings", Action::Settings),
+            ("Switch theme", Action::Theme),
+            ("Environments", Action::Env),
+            ("Import / Export", Action::Import),
             ("Undo", Action::Undo),
             ("Redo", Action::Redo),
         ] {
@@ -61,7 +61,7 @@ impl App {
             {
                 continue;
             }
-            add("Perintah", name.into(), action);
+            add("Command", name.into(), action);
         }
         for (i, d) in self.tabs.iter().enumerate() {
             let r = &d.req;
@@ -72,7 +72,7 @@ impl App {
             )
         }
         for (i, c) in self.lib.collections.iter().enumerate() {
-            add("Koleksi", c.name.clone(), Action::Collection(i))
+            add("Collection", c.name.clone(), Action::Collection(i))
         }
         let names: std::collections::HashMap<_, _> = self
             .lib
@@ -96,7 +96,7 @@ impl App {
         }
         for (i, h) in self.ws.history.iter().enumerate() {
             add(
-                "Riwayat",
+                "History",
                 format!("{}  ·  {}  {}", h.status, h.method, redact_url(&h.url)),
                 Action::History(i),
             )
@@ -149,7 +149,7 @@ impl App {
             ui.set_width(w);
             ui.set_max_width(w);
             ui.horizontal(|ui| {
-                ui.heading(RichText::new("Cari cepat").strong());
+                ui.heading(RichText::new("Quick Search").strong());
                 ui.colored_label(colors().dim, "Ctrl+K");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if close_icon_button(ui, true) {
@@ -159,7 +159,7 @@ impl App {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                let hint = "Cari perintah, tab, koleksi, request, atau riwayat";
+                let hint = "Search commands, tabs, collections, requests, or history";
                 let r = ui.add_sized(
                     [ui.available_width() - 75., 42.],
                     TextEdit::singleline(&mut self.command_query)
@@ -172,7 +172,7 @@ impl App {
                 }
             });
             let hits = self.results();
-            ui.colored_label(colors().dim, format!("{} hasil", hits.len()));
+            ui.colored_label(colors().dim, format!("{} results", hits.len()));
             let height = (size.y - 220.).clamp(100., 460.);
             ScrollArea::vertical()
                 .id_salt(&self.command_query)
@@ -229,11 +229,11 @@ mod tests {
         let hits = app.results();
         assert_eq!(
             hits.iter().map(|h| h.group).collect::<Vec<_>>(),
-            vec!["Tab", "Request", "Riwayat"]
+            vec!["Tab", "Request", "History"]
         );
         app.command_query = "mobile DAFTAR".into();
         assert_eq!(app.results().len(), 1);
-        app.command_query = "koleksi katalog".into();
+        app.command_query = "collection katalog".into();
         let action = app.results()[0].action;
         app.run_action(action, true);
         assert_eq!(app.lib.collection.name, "Katalog Mobile");

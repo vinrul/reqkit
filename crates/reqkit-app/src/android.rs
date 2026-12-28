@@ -85,18 +85,18 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_picked(
         }
         let name = String::from(
             env.get_string(&name)
-                .map_err(|_| "Nama file tidak terbaca")?,
+                .map_err(|_| "Unable to read file name")?,
         );
         if data.is_null() {
             return Err(name);
         }
         let mime = String::from(
             env.get_string(&mime)
-                .map_err(|_| "Jenis file tidak terbaca")?,
+                .map_err(|_| "Unable to read file type")?,
         );
         let bytes = env
             .convert_byte_array(data)
-            .map_err(|_| "Data file tidak terbaca")?;
+            .map_err(|_| "Unable to read file data")?;
         Ok(Some((name, mime, bytes)))
     })();
     display::picked(result);
@@ -122,7 +122,7 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_writeDocument(
     activity: JObject,
 ) {
     let Some((name, data)) = display::output() else {
-        display::input(22, 0., 0., "Tidak ada data ekspor.".into());
+        display::input(22, 0., 0., "No export data available.".into());
         return;
     };
     let send = || -> jni::errors::Result<()> {
@@ -137,7 +137,7 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_writeDocument(
         Ok(())
     };
     if send().is_err() {
-        display::input(22, 0., 0., "Tidak dapat membuka lokasi ekspor.".into());
+        display::input(22, 0., 0., "Unable to open export destination.".into());
     }
 }
 
@@ -150,6 +150,6 @@ pub extern "system" fn Java_dev_vinrul_reqkit_MainActivity_readDocument(
 ) {
     match env.convert_byte_array(bytes) {
         Ok(data) => display::imported(data, folder != 0),
-        Err(_) => display::input(22, 0., 0., "Dokumen tidak terbaca.".into()),
+        Err(_) => display::input(22, 0., 0., "Unable to read document.".into()),
     }
 }

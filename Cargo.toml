@@ -12,7 +12,7 @@ members = [
 default-members = ["crates/reqkit-app"]
 
 [workspace.package]
-version = "0.15.0"
+version = "1.0.0"
 edition = "2024"
 authors = ["Vinrul", "animeshchaudhri"]
 license = "MIT"

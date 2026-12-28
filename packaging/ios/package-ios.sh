@@ -68,7 +68,7 @@ xcrun --sdk iphoneos --show-sdk-path >/dev/null || { echo "error: iOS Platform S
 
 if [[ -z "$VERSION" ]]; then
   VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' "$REPO/Cargo.toml" | head -n 1)"
-  VERSION="${VERSION:-0.15.0}"
+  VERSION="${VERSION:-1.0.0}"
 fi
 if [[ -z "$BUILD_NUMBER" ]]; then
   BUILD_NUMBER="$(sed -nE 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);/\1/p' "$XCODEPROJ/project.pbxproj" | head -n 1)"

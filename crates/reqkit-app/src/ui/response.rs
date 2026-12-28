@@ -4,7 +4,7 @@ pub(super) fn show(ui: &mut Ui, d: &mut Draft, h: f32) {
     panel().show(ui, |ui| {
         ui.set_min_size(vec2(ui.available_width(), (h - 27.).max(120.)));
         ui.horizontal_wrapped(|ui| {
-            if tab(ui, "Respons", !d.show_headers && !d.console) {
+            if tab(ui, "Response", !d.show_headers && !d.console) {
                 d.console = false;
                 d.show_headers = false;
             }
@@ -13,11 +13,11 @@ pub(super) fn show(ui: &mut Ui, d: &mut Draft, h: f32) {
                 d.show_headers = true;
             }
             if let Some(r) = &d.result {
-                if !r.log.is_empty() && tab(ui, "Konsol", d.console) {
+                if !r.log.is_empty() && tab(ui, "Console", d.console) {
                     d.console = true;
                 }
                 if d.console {
-                    if ui.button("Salin").clicked() {
+                    if ui.button("Copy").clicked() {
                         ui.ctx().copy_text(
                             r.log
                                 .iter()
@@ -30,15 +30,15 @@ pub(super) fn show(ui: &mut Ui, d: &mut Draft, h: f32) {
                 }
                 if !d.show_headers
                     && r.pretty.is_some()
-                    && ui.button(if d.raw { "JSON" } else { "Asli" }).clicked()
+                    && ui.button(if d.raw { "JSON" } else { "Raw" }).clicked()
                 {
                     d.raw = !d.raw;
                 }
                 if ui
                     .button(if d.viewer.searching {
-                        "Tutup cari"
+                        "Close search"
                     } else {
-                        "Cari"
+                        "Search"
                     })
                     .clicked()
                 {
@@ -48,7 +48,7 @@ pub(super) fn show(ui: &mut Ui, d: &mut Draft, h: f32) {
                     }
                 }
                 let active = if d.show_headers { &r.headers } else { &r.text };
-                if active.len() <= 128 * 1024 && ui.button("Salin").clicked() {
+                if active.len() <= 128 * 1024 && ui.button("Copy").clicked() {
                     ui.ctx().copy_text(active.clone());
                 }
             }
@@ -105,10 +105,10 @@ pub(super) fn show(ui: &mut Ui, d: &mut Draft, h: f32) {
             ui.vertical_centered(|ui| {
                 if d.pending.is_some() {
                     ui.spinner();
-                    ui.label("Menunggu respons…");
+                    ui.label("Waiting for response…");
                 } else {
                     ui.label(RichText::new("↗").size(34.).color(colors().accent));
-                    ui.label(RichText::new("Isi URL dan ketuk Kirim").color(colors().dim));
+                    ui.label(RichText::new("Enter a URL and tap Send").color(colors().dim));
                 }
             });
         }

@@ -151,10 +151,10 @@ impl Batch {
         }
         let planned = plan.requests.len().saturating_mul(plan.iterations as usize);
         if planned == 0 || planned > 10000 || plan.iterations > 100 || plan.delay_ms > 60000 {
-            return Err("Pilih 1–10.000 eksekusi, maksimal 100 iterasi dan jeda 60 detik.".into());
+            return Err("Choose 1–10,000 runs, up to 100 iterations and 60s delay.".into());
         }
         if !plan.approved && plan.requests.iter().any(has_scripts) {
-            return Err("Tinjau dan izinkan skrip request terlebih dahulu.".into());
+            return Err("Review and allow request scripts first.".into());
         }
         let env = env.cloned().unwrap_or_else(|| AppEnvironment {
             id: "runner".into(),
@@ -328,14 +328,14 @@ async fn execute(
                                     resolved_schema = Some(schema);
                                 }
                                 Err(e) => {
-                                    row.note = format!("Skema gRPC tidak tersedia: {e}");
+                                    row.note = format!("gRPC schema unavailable: {e}");
                                 }
                             }
                         }
                         if let Some(schema) = resolved_schema {
                             match schema.find_method(&method_path) {
                                 None => {
-                                    row.note = format!("Method gRPC {method_path} tidak ditemukan");
+                                    row.note = format!("gRPC method {method_path} not found");
                                 }
                                 Some(method)
                                     if method.is_client_streaming()
@@ -393,7 +393,7 @@ async fn execute(
                 };
                 if let Err(err) = files.prepare_send(&mut r, &env) {
                     row.note = if err.is_empty() {
-                        "Periksa auth, form atau lampiran".into()
+                        "Check auth, form, or attachments".into()
                     } else {
                         err
                     };
@@ -412,15 +412,15 @@ async fn execute(
                         row.status = Some(resp.status);
                     }
                     row.note = if run.pre_request.error.is_some() {
-                        "Skrip pra-request gagal"
+                        "Pre-request script failed"
                     } else if row.status.is_none() {
-                        "Koneksi gagal atau waktu habis"
+                        "Connection failed or timed out"
                     } else if run.tests.error.is_some() {
-                        "Skrip tes gagal"
+                        "Test script failed"
                     } else if row.tests_failed > 0 {
-                        "Tes gagal"
+                        "Tests failed"
                     } else if !matches!(row.status, Some(200..=399)) {
-                        "Status HTTP gagal"
+                        "HTTP status failed"
                     } else {
                         ""
                     }

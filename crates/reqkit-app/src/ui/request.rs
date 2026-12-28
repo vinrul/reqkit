@@ -63,8 +63,8 @@ pub(super) fn request(ui: &mut Ui, d: &mut Draft, h: f32) {
                 "Params",
                 "Body",
                 "Auth",
-                "Variabel",
-                if d.has_scripts() { "Skrip *" } else { "Skrip" },
+                "Variables",
+                if d.has_scripts() { "Scripts *" } else { "Scripts" },
             ];
             for (i, name) in tabs.iter().enumerate() {
                 if tab(ui, name, i == d.page) {
@@ -85,7 +85,7 @@ pub(super) fn request(ui: &mut Ui, d: &mut Draft, h: f32) {
             1 => area(
                 ui,
                 &mut d.params,
-                "Satu parameter per baris\nq=kopi susu\nlimit=10",
+                "One parameter per line\nq=iced coffee\nlimit=10",
                 height,
             ),
             2 => body_panel(ui, d, height),
@@ -93,7 +93,7 @@ pub(super) fn request(ui: &mut Ui, d: &mut Draft, h: f32) {
             _ => area(
                 ui,
                 &mut d.vars,
-                "Variabel tab · JSON\n{\"base\":\"https://example.org\"}",
+                "Tab variables · JSON\n{\"base\":\"https://example.org\"}",
                 height,
             ),
         }
@@ -103,9 +103,9 @@ pub(super) fn request(ui: &mut Ui, d: &mut Draft, h: f32) {
 fn body_panel(ui: &mut Ui, d: &mut Draft, height: f32) {
     ui.horizontal_wrapped(|ui| {
         for (ty, label) in [
-            (BodyType::None, "Kosong"),
+            (BodyType::None, "None"),
             (BodyType::Json, "JSON"),
-            (BodyType::Text, "Teks"),
+            (BodyType::Text, "Text"),
             (BodyType::GraphQL, "GraphQL"),
             (BodyType::FormData, "Form"),
         ] {
@@ -126,17 +126,17 @@ fn body_panel(ui: &mut Ui, d: &mut Draft, height: f32) {
             area(
                 ui,
                 &mut d.req.graphql_variables,
-                "Variabel GraphQL · JSON",
+                "GraphQL variables · JSON",
                 h * 0.38,
             );
         }
         BodyType::None => {
-            ui.label("Pilih format untuk menambahkan body.");
+            ui.label("Choose a format to add a request body.");
         }
         BodyType::FormData => form_panel(ui, d, h),
         #[cfg(any(target_os = "android", target_os = "ios"))]
         BodyType::Json => code::json_body(ui, &mut d.req.body, h),
-        _ => area(ui, &mut d.req.body, "Masukkan body permintaan", h),
+        _ => area(ui, &mut d.req.body, "Enter request body", h),
     }
 }
 
@@ -144,7 +144,7 @@ pub(super) fn auth_panel(ui: &mut Ui, d: &mut Draft) {
     let r = &mut d.req;
     ui.horizontal_wrapped(|ui| {
         for (ty, label) in [
-            (AuthType::None, "Tanpa auth"),
+            (AuthType::None, "No auth"),
             (AuthType::Bearer, "Bearer"),
             (AuthType::Basic, "Basic"),
             (AuthType::ApiKey, "API key"),
@@ -166,37 +166,37 @@ pub(super) fn auth_panel(ui: &mut Ui, d: &mut Draft) {
     };
     match r.auth_type {
         AuthType::Cookie => {
-            ui.label("Cookie · nama=nilai; nama2=nilai2");
-            password(ui, &mut r.cookie_string, "sid={{session}}; lang=id");
+            ui.label("Cookie · name=value; name2=value2");
+            password(ui, &mut r.cookie_string, "sid={{session}}; lang=en");
             ui.colored_label(
                 colors().dim,
-                "Nilai langsung hanya untuk sesi ini. Gunakan variabel untuk menyimpan referensi.",
+                "Literal values are kept for this session only. Use variables to store references.",
             );
         }
         AuthType::JwtUser => {
             ui.label("JWT · HS256 · Authorization Bearer");
             edit(ui, &mut r.jwt_subject, "Subject (sub)");
-            password(ui, &mut r.jwt_secret, "Secret HS256");
+            password(ui, &mut r.jwt_secret, "HS256 Secret");
             ui.colored_label(
                 colors().dim,
-                "Token dibuat saat dikirim. Secret langsung tidak disimpan.",
+                "Token is generated when sending. Literal secrets are not persisted.",
             );
         }
         AuthType::Bearer => password(ui, &mut r.bearer_token, "Bearer token"),
         AuthType::Basic => {
-            edit(ui, &mut r.basic_user, "Nama pengguna");
-            password(ui, &mut r.basic_pass, "Kata sandi");
+            edit(ui, &mut r.basic_user, "Username");
+            password(ui, &mut r.basic_pass, "Password");
         }
         AuthType::ApiKey => {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut r.api_key_location, ApiKeyLocation::Header, "Header");
                 ui.selectable_value(&mut r.api_key_location, ApiKeyLocation::Query, "Query");
             });
-            edit(ui, &mut r.api_key_name, "Nama kunci");
-            password(ui, &mut r.api_key_value, "Nilai kunci");
+            edit(ui, &mut r.api_key_name, "Key name");
+            password(ui, &mut r.api_key_value, "Key value");
         }
         _ => {
-            ui.label("Pilih metode autentikasi untuk permintaan ini.");
+            ui.label("Select an authentication method for this request.");
         }
     }
 }
@@ -207,7 +207,7 @@ fn form_panel(ui: &mut Ui, d: &mut Draft, h: f32) {
         .iter()
         .any(|f| f.enabled && f.field_type == FormFieldType::File);
     ui.horizontal_wrapped(|ui| {
-        if ui.button("+ Teks").clicked() {
+        if ui.button("+ Text").clicked() {
             fields.push(crate::forms::new_field(false));
         }
         if ui
@@ -229,7 +229,7 @@ fn form_panel(ui: &mut Ui, d: &mut Draft, h: f32) {
     });
     ui.label(
         RichText::new(
-            "Content-Type otomatis · Maks. 10 MiB/file · Simpan request untuk menyimpan lampiran lokal (tidak ikut ekspor).",
+            "Automatic Content-Type · Max 10 MiB/file · Save request to persist local attachments (excluded from export).",
         )
         .color(colors().dim)
         .size(12.),
@@ -241,7 +241,7 @@ fn form_panel(ui: &mut Ui, d: &mut Draft, h: f32) {
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             if fields.is_empty() {
-                ui.label("Tambah teks untuk URL-encoded atau file untuk multipart.");
+                ui.label("Add text fields for URL-encoded or file fields for multipart.");
             }
             for (i, f) in fields.iter_mut().enumerate() {
                 ui.push_id(&f.id, |ui| {
@@ -251,15 +251,15 @@ fn form_panel(ui: &mut Ui, d: &mut Draft, h: f32) {
                         let width = (w * 0.35).max(76.);
                         let key = ui.add_sized(
                             [width, 42.],
-                            TextEdit::singleline(&mut f.key).hint_text("Nama").margin(8),
+                            TextEdit::singleline(&mut f.key).hint_text("Name").margin(8),
                         );
-                        field(&key, &mut f.key, "Nama kolom", false, false);
+                        field(&key, &mut f.key, "Field name", false, false);
                         let value_w = (w - width).max(100.);
                         if f.field_type == FormFieldType::File {
                             let label = match (&f.file_name, d.files.data.get(&f.id)) {
                                 (Some(name), Some(data)) => format!("{name} · {} B", data.len()),
-                                (Some(name), None) => format!("Pilih ulang · {name}"),
-                                _ => "Pilih file".into(),
+                                (Some(name), None) => format!("Reselect · {name}"),
+                                _ => "Choose file".into(),
                             };
                             if ui
                                 .add_enabled_ui(d.files.pick.is_none(), |ui| {
@@ -276,10 +276,10 @@ fn form_panel(ui: &mut Ui, d: &mut Draft, h: f32) {
                                 [value_w, 42.],
                                 TextEdit::singleline(&mut f.value)
                                     .password(secret)
-                                    .hint_text("Nilai")
+                                    .hint_text("Value")
                                     .margin(8),
                             );
-                            field(&value, &mut f.value, "Nilai kolom", false, secret);
+                            field(&value, &mut f.value, "Field value", false, secret);
                         }
                         if ui.add_sized([40., 42.], Button::new("×")).clicked() {
                             remove = Some(i);

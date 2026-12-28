@@ -256,7 +256,7 @@ final class ReqKitView: GLKView, UIKeyInput {
                 reqkit_free_bytes(dataPtr, dataLen)
                 pendingExport = (name, data)
             } else {
-                send(22, "Tidak ada data ekspor.")
+                send(22, "No export data available.")
             }
         }
 

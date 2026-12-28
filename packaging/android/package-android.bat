@@ -126,7 +126,7 @@ for /f "usebackq tokens=1,2 delims== " %%A in ("%REPO%\Cargo.toml") do (
     if not defined VERSION if "%%A"=="version" set "VERSION=%%~B"
 )
 :version_ready
-if not defined VERSION set "VERSION=0.15.0"
+if not defined VERSION set "VERSION=1.0.0"
 
 REM Resolve keystore.properties untuk mode release
 set "GRADLE_SIGN_ARG="

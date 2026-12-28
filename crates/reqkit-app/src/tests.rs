@@ -207,11 +207,11 @@ fn duplicate_and_rename_independently() {
     r.body_type = BodyType::Json;
     r.body = "{}".into();
     lib.save(r.clone()).unwrap();
-    assert_eq!(lib.duplicate_request(&r.id).unwrap(), "Barang (Salinan)");
-    assert_eq!(lib.duplicate_request(&r.id).unwrap(), "Barang (Salinan 2)");
+    assert_eq!(lib.duplicate_request(&r.id).unwrap(), "Barang (Copy)");
+    assert_eq!(lib.duplicate_request(&r.id).unwrap(), "Barang (Copy 2)");
     assert!(lib.rename_request(&r.id, " ").is_err());
     lib.rename_request(&r.id, "Produk").unwrap();
-    assert_eq!(lib.duplicate_collection(&id).unwrap(), "Toko (Salinan)");
+    assert_eq!(lib.duplicate_collection(&id).unwrap(), "Toko (Copy)");
     let other = lib.collection.id.clone();
     assert!(lib.rename_collection(&other, "toko").is_err());
     lib.rename_collection(&other, "Uji").unwrap();
@@ -483,7 +483,7 @@ fn multipart_bytes_and_reselect() {
     )
     .unwrap();
     let id = d.req.form_data_fields[0].id.clone();
-    assert!(d.send().unwrap_err().contains("Pilih ulang"));
+    assert!(d.send().unwrap_err().contains("Reselect"));
     let bytes = vec![0, 255, 17, 13, 10, 29];
     d.files
         .attach(
@@ -507,7 +507,7 @@ fn multipart_bytes_and_reselect() {
             .is_none()
     );
     let mut reopened = Draft::from(d.prepare().unwrap());
-    assert!(reopened.send().unwrap_err().contains("Pilih ulang"));
+    assert!(reopened.send().unwrap_err().contains("Reselect"));
     assert!(
         d.files
             .attach(
@@ -571,7 +571,7 @@ fn pretty_preserves_literals_and_reports_invalid_json() {
 }"#
     );
     assert_eq!(prettify(&formatted).unwrap(), formatted);
-    assert!(prettify("{\n\"a\":}").unwrap_err().contains("baris 2"));
+    assert!(prettify("{\n\"a\":}").unwrap_err().contains("line 2"));
     assert!(prettify("[1,]").is_err());
 }
 #[test]
@@ -819,7 +819,7 @@ fn socket_round_trip_and_remote_close() {
     assert!(
         s.lines
             .iter()
-            .any(|l| l.starts_with("MASUK") && l.contains("halo"))
+            .any(|l| l.starts_with("RECV") && l.contains("halo"))
     );
     assert!(s.lines.iter().any(|l| l.contains("00, 01, 02")));
     server.join().unwrap();
@@ -865,11 +865,11 @@ fn global_scripts_are_opt_in() {
     assert_eq!(
         result.log.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(),
         [
-            "[Global · Pra] before",
-            "[Pra] local",
-            "[Global · Tes] check",
-            "[Tes] after",
-            "LULUS · valid"
+            "[Global · Pre] before",
+            "[Pre] local",
+            "[Global · Test] check",
+            "[Test] after",
+            "PASS · valid"
         ]
     );
 }

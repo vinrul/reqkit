@@ -15,10 +15,10 @@ use std::{
 };
 
 fn copy_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
-    let mut name = format!("{base} (Salinan)");
+    let mut name = format!("{base} (Copy)");
     let mut n = 2;
     while exists(&name) {
-        name = format!("{base} (Salinan {n})");
+        name = format!("{base} (Copy {n})");
         n += 1;
     }
     name
@@ -43,7 +43,7 @@ impl Library {
 
         let mut collections = store::get_collections(&db)?;
         if collections.is_empty() {
-            let c = Collection::new("Koleksi lokal".into());
+            let c = Collection::new("Local collection".into());
             store::create_collection(&db, &c)?;
             collections.push(c);
         }
@@ -71,14 +71,14 @@ impl Library {
     fn validate_name(&self, name: &str, except: Option<&str>) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("Isi nama koleksi.".into());
+            return Err("Enter a collection name.".into());
         }
         if self
             .collections
             .iter()
             .any(|c| Some(c.id.as_str()) != except && c.name.to_lowercase() == name.to_lowercase())
         {
-            return Err("Nama koleksi sudah digunakan.".into());
+            return Err("Collection name already exists.".into());
         }
         Ok(())
     }
@@ -97,7 +97,7 @@ impl Library {
             .collections
             .iter_mut()
             .find(|c| c.id == id)
-            .ok_or("Koleksi tidak ditemukan")?;
+            .ok_or("Collection not found")?;
         store::update_collection(&self.db, id, name)?;
         c.name = name.into();
         if self.collection.id == id {
@@ -108,14 +108,14 @@ impl Library {
     pub fn rename_request(&mut self, id: &str, name: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("Isi nama permintaan.".into());
+            return Err("Enter a request name.".into());
         }
         let mut r = self
             .requests
             .iter()
             .find(|r| r.id == id)
             .cloned()
-            .ok_or("Permintaan tidak ditemukan")?;
+            .ok_or("Request not found")?;
         r.name = name.into();
         self.save(r)
     }
@@ -124,7 +124,7 @@ impl Library {
             .requests
             .iter()
             .find(|r| r.id == id)
-            .ok_or("Permintaan tidak ditemukan")?;
+            .ok_or("Request not found")?;
         let target = r.collection_id.clone();
         let folder = r.group_id.clone();
         self.place_request(Placement::Copy(id), &target, folder)
@@ -138,12 +138,12 @@ impl Library {
         folder: Option<String>,
     ) -> Result<SavedRequest, String> {
         if !self.collections.iter().any(|c| c.id == target) {
-            return Err("Koleksi tujuan tidak ditemukan.".into());
+            return Err("Target collection not found.".into());
         }
         if let Some(id) = &folder
             && !self.folders(target).iter().any(|(f, _)| f == id)
         {
-            return Err("Folder bukan milik koleksi tujuan.".into());
+            return Err("Folder does not belong to the target collection.".into());
         }
         let siblings = || {
             self.requests
@@ -164,7 +164,7 @@ impl Library {
             Placement::New(name, method) => {
                 let name = name.trim();
                 if name.is_empty() {
-                    return Err("Isi nama permintaan.".into());
+                    return Err("Enter a request name.".into());
                 }
                 let mut r = SavedRequest::new_in(target.into(), name.into());
                 r.method = method;
@@ -175,10 +175,10 @@ impl Library {
                     .requests
                     .iter()
                     .find(|r| r.id == id)
-                    .ok_or("Permintaan tidak ditemukan.")?;
+                    .ok_or("Request not found.")?;
                 if moving {
                     if source.collection_id == target && source.group_id == folder {
-                        return Err("Pilih koleksi atau folder lain.".into());
+                        return Err("Choose a different collection or folder.".into());
                     }
                     source.clone()
                 } else {
@@ -217,7 +217,7 @@ impl Library {
             .collections
             .iter()
             .find(|c| c.id == id)
-            .ok_or("Koleksi tidak ditemukan")?;
+            .ok_or("Collection not found")?;
         let name = copy_name(&source.name, |name| self.validate_name(name, None).is_err());
         let c = Collection::new(name.clone());
         let tree = self.tree(source);
@@ -304,7 +304,7 @@ impl Library {
             .requests
             .iter()
             .find(|r| r.id == id)
-            .ok_or("Permintaan tidak ditemukan")?;
+            .ok_or("Request not found")?;
         let collection_id = target.collection_id.clone();
         let group_id = target.group_id.clone();
         let mut siblings: Vec<SavedRequest> = self
@@ -395,9 +395,9 @@ fn pairs(input: &str, sep: char) -> Result<Vec<KeyValue>, String> {
         .map(|s| {
             let (k, v) = s
                 .split_once(sep)
-                .ok_or_else(|| format!("Pisahkan nama dan nilai dengan {sep}"))?;
+                .ok_or_else(|| format!("Separate key and value with {sep}"))?;
             if k.trim().is_empty() {
-                return Err("Nama tidak boleh kosong".into());
+                return Err("Name cannot be empty".into());
             }
             Ok(KeyValue {
                 key: k.trim().into(),
@@ -452,7 +452,7 @@ impl Draft {
     pub fn prepare(&self) -> Result<SavedRequest, String> {
         let mut r = self.req.clone();
         if r.url.trim().is_empty() {
-            return Err("Isi URL permintaan.".into());
+            return Err("Enter a request URL.".into());
         }
         r.headers = pairs(&self.headers, ':')?;
         r.params = sync_params_from_url(&r.url, &[]);
@@ -585,7 +585,7 @@ impl Draft {
         let scripts = settings.scripts();
         if self.has_scripts() && !self.trusted {
             self.page = 5;
-            return Err("Periksa dan aktifkan skrip dahulu.".into());
+            return Err("Review and enable scripts first.".into());
         }
         let mut request = self.prepare()?;
         let env = self.merged(active)?;
@@ -634,7 +634,7 @@ impl Draft {
         };
 
         let mut r = SavedRequest::new_in(collection, String::new());
-        r.url = p.url.ok_or("URL cURL tidak ditemukan.")?;
+        r.url = p.url.ok_or("cURL URL not found.")?;
         r.method = p.method.as_deref().unwrap_or("GET").parse()?;
         for (k, v) in p.header.iter() {
             r.headers.push(KeyValue {
@@ -750,12 +750,12 @@ fn exchange(
         )
         .await;
         let mut reply = Reply::default();
-        for (stage, outcome) in [("Pra", run.pre_request), ("Tes", run.tests)] {
+        for (stage, outcome) in [("Pre", run.pre_request), ("Test", run.tests)] {
             for line in outcome.logs {
                 use rustman_core::script::ScriptSource::*;
                 let prefix = match line.source {
-                    GlobalPreRequest => "Global · Pra",
-                    GlobalTest => "Global · Tes",
+                    GlobalPreRequest => "Global · Pre",
+                    GlobalTest => "Global · Test",
                     _ => stage,
                 };
                 reply.log.push((true, format!("[{prefix}] {}", line.text)))
@@ -765,7 +765,7 @@ fn exchange(
                     test.passed,
                     format!(
                         "{} · {}",
-                        if test.passed { "LULUS" } else { "GAGAL" },
+                        if test.passed { "PASS" } else { "FAIL" },
                         test.name
                     ),
                 ))
@@ -776,7 +776,7 @@ fn exchange(
         }
         let Some(response) = run.response else {
             reply.blocked = true;
-            reply.summary = "Skrip gagal · permintaan dibatalkan".into();
+            reply.summary = "Script failed · request aborted".into();
             return Ok(reply);
         };
         reply.changes = env
@@ -788,7 +788,7 @@ fn exchange(
         if let Some(e) = response.error {
             return Ok(Reply {
                 duration_ms,
-                summary: "Gagal".into(),
+                summary: "Failed".into(),
                 text: e,
                 ..reply
             });

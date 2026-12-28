@@ -155,20 +155,20 @@ where
     let addr = format!("{}:{}", endpoint.host, endpoint.port);
     let tcp = tokio::time::timeout(network.timeout(), TcpStream::connect(&addr))
         .await
-        .map_err(|_| "Koneksi gRPC melebihi batas waktu.")?
-        .map_err(|e| format!("Gagal menyambung ke {addr}: {e}"))?;
+        .map_err(|_| "gRPC connection timed out.")?
+        .map_err(|e| format!("Failed to connect to {addr}: {e}"))?;
     let _ = tcp.set_nodelay(true);
 
     let io: Box<dyn AsyncIo> = if endpoint.tls {
         let cfg = tls_config(network.tls)?;
         let connector = TlsConnector::from(cfg);
         let server_name = ServerName::try_from(endpoint.host.clone())
-            .map_err(|_| format!("Nama host TLS tidak valid: {}", endpoint.host))?;
+            .map_err(|_| format!("Invalid TLS host name: {}", endpoint.host))?;
         let tls_stream =
             tokio::time::timeout(network.timeout(), connector.connect(server_name, tcp))
                 .await
-                .map_err(|_| "Handshake TLS gRPC melebihi batas waktu.")?
-                .map_err(|e| format!("Handshake TLS gRPC gagal: {e}"))?;
+                .map_err(|_| "gRPC TLS handshake timed out.")?
+                .map_err(|e| format!("gRPC TLS handshake failed: {e}"))?;
         Box::new(tls_stream)
     } else {
         Box::new(tcp)
@@ -177,7 +177,7 @@ where
     let (send_req, conn) = http2::Builder::new(TokioExecutor::new())
         .handshake::<_, B>(TokioIo::new(io))
         .await
-        .map_err(|e| format!("Handshake HTTP/2 gRPC gagal: {e}"))?;
+        .map_err(|e| format!("gRPC HTTP/2 handshake failed: {e}"))?;
 
     tokio::spawn(async move {
         let _ = conn.await;
@@ -199,7 +199,7 @@ fn sign_hs256(subject: &str, secret: &str) -> Result<String, String> {
     let payload = to_base64url(&STANDARD.encode(payload_json.as_bytes()));
     let signing_input = format!("{header}.{payload}");
     let mut mac =
-        Hmac::<Sha256>::new_from_slice(secret.as_bytes()).map_err(|_| "Secret JWT tidak valid.")?;
+        Hmac::<Sha256>::new_from_slice(secret.as_bytes()).map_err(|_| "Invalid JWT secret.")?;
     mac.update(signing_input.as_bytes());
     let sig = to_base64url(&STANDARD.encode(mac.finalize().into_bytes()));
     Ok(format!("{signing_input}.{sig}"))
@@ -231,7 +231,7 @@ fn build_request<B>(
         .authority(endpoint.authority.as_str())
         .path_and_query(path.as_str())
         .build()
-        .map_err(|e| format!("URI gRPC tidak valid: {e}"))?;
+        .map_err(|e| format!("Invalid gRPC URI: {e}"))?;
 
     let mut builder = Request::builder()
         .method(Method::POST)
@@ -263,9 +263,9 @@ fn build_request<B>(
             continue;
         }
         let name = HeaderName::from_bytes(lower.as_bytes())
-            .map_err(|_| format!("Nama metadata gRPC tidak valid: {k}"))?;
+            .map_err(|_| format!("Invalid gRPC metadata name: {k}"))?;
         let val = HeaderValue::from_str(v)
-            .map_err(|_| format!("Nilai metadata gRPC tidak valid untuk {k}"))?;
+            .map_err(|_| format!("Invalid gRPC metadata value for {k}"))?;
         builder = builder.header(name, val);
     }
 
@@ -273,13 +273,13 @@ fn build_request<B>(
         Auth::None => {}
         Auth::Bearer { token } if !token.is_empty() => {
             let val = HeaderValue::from_str(&format!("Bearer {token}"))
-                .map_err(|_| "Bearer token tidak valid untuk metadata.")?;
+                .map_err(|_| "Invalid Bearer token for metadata.")?;
             builder = builder.header("authorization", val);
         }
         Auth::Basic { user, pass } => {
             let encoded = STANDARD.encode(format!("{user}:{pass}"));
             let val = HeaderValue::from_str(&format!("Basic {encoded}"))
-                .map_err(|_| "Basic auth tidak valid untuk metadata.")?;
+                .map_err(|_| "Invalid Basic auth for metadata.")?;
             builder = builder.header("authorization", val);
         }
         Auth::ApiKey {
@@ -288,20 +288,20 @@ fn build_request<B>(
             location: ApiKeyLocation::Header,
         } if !name.trim().is_empty() && !value.is_empty() => {
             let hname = HeaderName::from_bytes(name.trim().to_ascii_lowercase().as_bytes())
-                .map_err(|_| format!("Nama API key tidak valid untuk metadata: {name}"))?;
+                .map_err(|_| format!("Invalid API key name for metadata: {name}"))?;
             let hval = HeaderValue::from_str(value)
-                .map_err(|_| "Nilai API key tidak valid untuk metadata.")?;
+                .map_err(|_| "Invalid API key value for metadata.")?;
             builder = builder.header(hname, hval);
         }
         Auth::Cookie { cookies } if !cookies.trim().is_empty() => {
             let val = HeaderValue::from_str(cookies.trim())
-                .map_err(|_| "Nilai Cookie tidak valid untuk metadata.")?;
+                .map_err(|_| "Invalid Cookie value for metadata.")?;
             builder = builder.header("cookie", val);
         }
         Auth::Jwt { secret, subject } if !secret.is_empty() => {
             let token = sign_hs256(subject, secret)?;
             let val = HeaderValue::from_str(&format!("Bearer {token}"))
-                .map_err(|_| "Token JWT tidak valid untuk metadata.")?;
+                .map_err(|_| "Invalid JWT token for metadata.")?;
             builder = builder.header("authorization", val);
         }
         _ => {}
@@ -309,7 +309,7 @@ fn build_request<B>(
 
     builder
         .body(body)
-        .map_err(|e| format!("Gagal menyusun request gRPC: {e}"))
+        .map_err(|e| format!("Failed to build gRPC request: {e}"))
 }
 
 fn format_headers(title: &str, headers: &HeaderMap) -> String {
@@ -423,8 +423,8 @@ pub async fn call_unary_with_code(
 
     let response = tokio::time::timeout(network.timeout(), sender.send_request(req))
         .await
-        .map_err(|_| "Permintaan gRPC melebihi batas waktu.")?
-        .map_err(|e| format!("Gagal mengirim request gRPC: {e}"))?;
+        .map_err(|_| "gRPC request timed out.")?
+        .map_err(|e| format!("Failed to send gRPC request: {e}"))?;
 
     let http_status = response.status().as_u16();
     let resp_headers = response.headers().clone();
@@ -442,7 +442,7 @@ pub async fn call_unary_with_code(
     loop {
         let next = tokio::time::timeout_at(deadline, body.frame())
             .await
-            .map_err(|_| "Membaca respons gRPC melebihi batas waktu.")?;
+            .map_err(|_| "Reading gRPC response timed out.")?;
         match next {
             Some(Ok(frame)) => {
                 if let Some(data) = frame.data_ref() {
@@ -559,7 +559,7 @@ async fn recv_reflection_msg(
         }
         let frame = tokio::time::timeout(network.timeout(), body.frame())
             .await
-            .map_err(|_| "Menunggu respons Reflection melebihi batas waktu.")?;
+            .map_err(|_| "Waiting for Reflection response timed out.")?;
         match frame {
             Some(Ok(f)) => {
                 if let Some(data) = f.data_ref() {
@@ -612,12 +612,12 @@ async fn reflect_with_path(
     };
     tx.send(frame_message(&list_req.encode_to_vec()))
         .await
-        .map_err(|_| "Gagal mengirim permintaan Reflection.")?;
+        .map_err(|_| "Failed to send Reflection request.")?;
 
     let response = tokio::time::timeout(network.timeout(), sender.send_request(req))
         .await
-        .map_err(|_| "Server Reflection melebihi batas waktu.")?
-        .map_err(|e| format!("Gagal membuka Server Reflection: {e}"))?;
+        .map_err(|_| "Server Reflection timed out.")?
+        .map_err(|e| format!("Failed to open Server Reflection: {e}"))?;
 
     let http_status = response.status().as_u16();
     let resp_headers = response.headers().clone();
@@ -657,11 +657,11 @@ async fn reflect_with_path(
                 e.error_message
             ));
         }
-        _ => return Err("Server tidak mengembalikan daftar service.".into()),
+        _ => return Err("Server did not return a service list.".into()),
     };
 
     if services.is_empty() {
-        return Err("Server tidak mengumumkan service gRPC apa pun.".into());
+        return Err("Server does not advertise any gRPC services.".into());
     }
 
     let mut raw_protos = Vec::new();
@@ -731,7 +731,7 @@ fn collect_proto_and_deps(
     raw_protos: &mut Vec<Vec<u8>>,
 ) -> Result<(), String> {
     let fdp = prost_types::FileDescriptorProto::decode(bytes.as_slice())
-        .map_err(|e| format!("FileDescriptorProto tidak valid: {e}"))?;
+        .map_err(|e| format!("Invalid FileDescriptorProto: {e}"))?;
     let name = fdp.name.clone().unwrap_or_default();
     if known_files.insert(name) {
         for dep in fdp.dependency {
@@ -827,7 +827,7 @@ pub fn run_stream_thread(
                 Ok(r) => r,
                 Err(e) => {
                     writer.abort();
-                    let _ = ev_tx.send(StreamEvent::Error(format!("Gagal memulai stream gRPC: {e}"))).await;
+                    let _ = ev_tx.send(StreamEvent::Error(format!("Failed to start gRPC stream: {e}"))).await;
                     return;
                 }
             }
@@ -862,7 +862,7 @@ pub fn run_stream_thread(
                             Ok(msgs) => {
                                 for raw in msgs {
                                     let text = decode_json(&output_desc, &raw)
-                                        .unwrap_or_else(|e| format!("<gagal decode: {e}>"));
+                                        .unwrap_or_else(|e| format!("<decode failed: {e}>"));
                                     if ev_tx.send(StreamEvent::Incoming(text)).await.is_err() {
                                         writer.abort();
                                         return;

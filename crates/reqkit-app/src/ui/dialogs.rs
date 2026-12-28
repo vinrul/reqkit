@@ -7,7 +7,7 @@ impl App {
             let w = modal_width(ctx.screen_rect().size(), 440.);
             ui.set_width(w);
             ui.set_max_width(w);
-            if modal_header(ui, "Metode HTTP", true) {
+            if modal_header(ui, "HTTP Method", true) {
                 close = true;
             }
             let current = &mut self.tabs[self.active].req.method;
@@ -27,7 +27,7 @@ impl App {
                 });
             }
             modal_footer(ui, |ui| {
-                if ui.add(secondary("Tutup")).clicked() {
+                if ui.add(secondary("Close")).clicked() {
                     close = true;
                 }
             });
@@ -40,7 +40,7 @@ impl App {
     pub(super) fn manage(&mut self, ctx: &Context) {
         let collection = matches!(self.dialog, 6 | 8);
         let rename = self.dialog >= 8;
-        let kind = if collection { "koleksi" } else { "permintaan" };
+        let kind = if collection { "collection" } else { "request" };
         let mut cancel = false;
 
         let modal = Modal::new(Id::new(("manage", self.dialog))).show(ctx, |ui| {
@@ -48,15 +48,15 @@ impl App {
             ui.set_width(width);
             ui.set_max_width(width);
             if rename {
-                if modal_header(ui, &format!("Ubah nama {kind}"), true) {
+                if modal_header(ui, &format!("Rename {kind}"), true) {
                     cancel = true;
                 }
-                edit(ui, &mut self.new_name, "Nama baru");
+                edit(ui, &mut self.new_name, "New name");
                 if !self.name_error.is_empty() {
                     ui.colored_label(colors().fail, &self.name_error);
                 }
                 modal_footer(ui, |ui| {
-                    if ui.add(primary("Simpan")).clicked() {
+                    if ui.add(primary("Save")).clicked() {
                         let name = self.new_name.trim();
                         let result = if collection {
                             self.lib.rename_collection(&self.item_id, name)
@@ -73,18 +73,18 @@ impl App {
                                     }
                                 }
                                 self.search.clear();
-                                self.msg = format!("Nama {kind} diubah menjadi {name}");
+                                self.msg = format!("Renamed {kind} to {name}");
                                 self.dialog = self.previous;
                             }
                             Err(e) => self.name_error = e,
                         }
                     }
-                    if ui.add(secondary("Batal")).clicked() {
+                    if ui.add(secondary("Cancel")).clicked() {
                         cancel = true;
                     }
                 });
             } else {
-                if modal_header(ui, &format!("Kelola {kind}"), true) {
+                if modal_header(ui, &format!("Manage {kind}"), true) {
                     cancel = true;
                 }
                 ui.add(Label::new(RichText::new(&self.new_name).color(colors().dim)).truncate());
@@ -95,7 +95,7 @@ impl App {
                         let full = ui.available_width();
                         if collection {
                             if ui
-                                .add_sized([full, 44.], primary("+ Permintaan baru"))
+                                .add_sized([full, 44.], primary("+ New request"))
                                 .clicked()
                             {
                                 self.start_placement(Mode::New);
@@ -116,7 +116,7 @@ impl App {
                                     if ui
                                         .add_enabled(
                                             pos > 0,
-                                            Button::new("↑ Naikkan").min_size(vec2(half, 44.)),
+                                            Button::new("↑ Move up").min_size(vec2(half, 44.)),
                                         )
                                         .clicked()
                                     {
@@ -125,7 +125,7 @@ impl App {
                                     if ui
                                         .add_enabled(
                                             pos + 1 < total,
-                                            Button::new("↓ Turunkan").min_size(vec2(half, 44.)),
+                                            Button::new("↓ Move down").min_size(vec2(half, 44.)),
                                         )
                                         .clicked()
                                     {
@@ -134,28 +134,28 @@ impl App {
                                 });
                             }
                             if ui
-                                .add_sized([full, 44.], Button::new("Pindahkan ke…"))
+                                .add_sized([full, 44.], Button::new("Move to…"))
                                 .clicked()
                             {
                                 self.start_placement(Mode::Move);
                             }
                             if ui
-                                .add_sized([full, 44.], Button::new("Salin ke…"))
+                                .add_sized([full, 44.], Button::new("Copy to…"))
                                 .clicked()
                             {
                                 self.start_placement(Mode::Copy);
                             }
                         }
                         if ui
-                            .add_sized([full, 44.], Button::new("Ubah nama"))
+                            .add_sized([full, 44.], Button::new("Rename"))
                             .clicked()
                         {
                             self.dialog += 2;
                         }
                         let label = if collection {
-                            "Duplikat beserta semua permintaan"
+                            "Duplicate with all requests"
                         } else {
-                            "Duplikat permintaan"
+                            "Duplicate request"
                         };
                         if ui.add_sized([full, 44.], Button::new(label)).clicked() {
                             let result = if collection {
@@ -166,7 +166,7 @@ impl App {
                             match result {
                                 Ok(name) => {
                                     self.search.clear();
-                                    self.msg = format!("{name} dibuat");
+                                    self.msg = format!("Created {name}");
                                     self.dialog = self.previous;
                                 }
                                 Err(e) => self.name_error = e,
@@ -184,13 +184,13 @@ impl App {
                                 }
                             }
                             ui.add_space(4.);
-                            if ui.add_sized([full, 44.], danger("Hapus koleksi")).clicked() {
+                            if ui.add_sized([full, 44.], danger("Delete collection")).clicked() {
                                 self.dialog = 16;
                             }
                         } else {
                             ui.add_space(4.);
                             if ui
-                                .add_sized([full, 44.], danger("Hapus permintaan"))
+                                .add_sized([full, 44.], danger("Delete request"))
                                 .clicked()
                             {
                                 self.dialog = 4;
@@ -201,7 +201,7 @@ impl App {
                     ui.colored_label(colors().fail, &self.name_error);
                 }
                 modal_footer(ui, |ui| {
-                    if ui.add(secondary("Tutup")).clicked() {
+                    if ui.add(secondary("Close")).clicked() {
                         cancel = true;
                     }
                 });
@@ -247,10 +247,10 @@ impl App {
         let which = self.dialog;
         let w = modal_width(ctx.screen_rect().size(), 540.);
         let title = match which {
-            1 => "Simpan permintaan",
-            3 => "Koleksi",
-            5 => "Buat koleksi",
-            _ => "Hapus permintaan?",
+            1 => "Save request",
+            3 => "Collections",
+            5 => "Create collection",
+            _ => "Delete request?",
         };
         let mut cancel = false;
 
@@ -262,7 +262,7 @@ impl App {
             }
             match which {
                 1 => {
-                    ui.strong("Koleksi tujuan");
+                    ui.strong("Target collection");
                     ui.horizontal(|ui| {
                         let name = self
                             .lib
@@ -279,7 +279,7 @@ impl App {
                                     ui.selectable_value(&mut self.target, c.id.clone(), &c.name);
                                 }
                             });
-                        if ui.button("+ Koleksi").clicked() {
+                        if ui.button("+ Collection").clicked() {
                             self.new_collection();
                         }
                     });
@@ -291,31 +291,31 @@ impl App {
                         self.ws.group = None;
                     }
                     if !folders.is_empty() {
-                        ui.strong("Folder tujuan");
+                        ui.strong("Target folder");
                         let label = folders
                             .iter()
                             .find(|(id, _)| Some(id) == self.ws.group.as_ref())
                             .map(|(_, s)| s.as_str())
-                            .unwrap_or("Tanpa folder");
+                            .unwrap_or("No folder");
                         ComboBox::from_id_salt("save_folder")
                             .width(ui.available_width() - 8.)
                             .selected_text(label)
                             .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.ws.group, None, "Tanpa folder");
+                                ui.selectable_value(&mut self.ws.group, None, "No folder");
                                 for (id, path) in folders {
                                     ui.selectable_value(&mut self.ws.group, Some(id), path);
                                 }
                             });
                     }
-                    ui.strong("Nama permintaan");
+                    ui.strong("Request name");
                     let d = &mut self.tabs[self.active];
-                    edit(ui, &mut d.req.name, "Nama permintaan");
+                    edit(ui, &mut d.req.name, "Request name");
                     ui.colored_label(
                         colors().dim,
-                        "SQLite lokal tanpa enkripsi. Periksa URL, parameter, header dan body. Kredensial umum disaring.",
+                        "Stored in local unencrypted SQLite. Review URL, params, headers, and body. Common credentials are stripped.",
                     );
                     modal_footer(ui, |ui| {
-                        if ui.add(primary("Simpan")).clicked() {
+                        if ui.add(primary("Save")).clicked() {
                             match d.prepare().and_then(|mut r| {
                                 r.collection_id = self.target.clone();
                                 r.group_id = self.ws.group.clone();
@@ -340,7 +340,7 @@ impl App {
                                         self.lib.collection = c.clone();
                                     }
                                     self.search.clear();
-                                    self.msg = format!("Tersimpan di {}", self.lib.collection.name);
+                                    self.msg = format!("Saved to {}", self.lib.collection.name);
                                     self.dialog = 0;
                                 }
                                 Err(e) => {
@@ -349,7 +349,7 @@ impl App {
                                 }
                             }
                         }
-                        if ui.add(secondary("Batal")).clicked() {
+                        if ui.add(secondary("Cancel")).clicked() {
                             cancel = true;
                         }
                     });
@@ -357,46 +357,46 @@ impl App {
                 3 => {
                     self.library(ui);
                     modal_footer(ui, |ui| {
-                        if ui.add(secondary("Tutup")).clicked() {
+                        if ui.add(secondary("Close")).clicked() {
                             cancel = true;
                         }
                     });
                 }
                 5 => {
-                    ui.strong("Nama koleksi");
-                    edit(ui, &mut self.new_name, "Masukkan nama koleksi");
+                    ui.strong("Collection name");
+                    edit(ui, &mut self.new_name, "Enter collection name");
                     if !self.name_error.is_empty() {
                         ui.colored_label(colors().fail, &self.name_error);
                     }
                     modal_footer(ui, |ui| {
-                        if ui.add(primary("Buat koleksi")).clicked() {
+                        if ui.add(primary("Create")).clicked() {
                             match self.lib.create(&self.new_name) {
                                 Ok(()) => {
                                     self.target = self.lib.collection.id.clone();
                                     self.search.clear();
                                     self.dialog = self.previous;
                                     self.msg =
-                                        format!("Koleksi {} dibuat", self.lib.collection.name);
+                                        format!("Created collection {}", self.lib.collection.name);
                                 }
                                 Err(e) => self.name_error = e,
                             }
                         }
-                        if ui.add(secondary("Batal")).clicked() {
+                        if ui.add(secondary("Cancel")).clicked() {
                             cancel = true;
                         }
                     });
                 }
                 _ => {
                     ui.label(format!(
-                        "Permintaan “{}” akan dihapus dari koleksi. Tab terbuka tetap bisa disimpan ulang jika diperlukan.",
+                        "Request “{}” will be removed from the collection. Open tabs can still be saved again if needed.",
                         self.new_name
                     ));
                     modal_footer(ui, |ui| {
-                        if ui.add(danger("Hapus")).clicked() {
+                        if ui.add(danger("Delete")).clicked() {
                             self.msg = self.lib.remove(&self.item_id).err().unwrap_or_default();
                             self.dialog = 0;
                         }
-                        if ui.add(secondary("Batal")).clicked() {
+                        if ui.add(secondary("Cancel")).clicked() {
                             cancel = true;
                         }
                     });

@@ -124,10 +124,10 @@ pub fn show(ui: &mut Ui, v: &mut Viewer, text: &str, mode: u8, h: f32, page_copy
             let r = ui.add_sized(
                 [w, 40.],
                 TextEdit::singleline(&mut v.query)
-                    .hint_text("Cari teks")
+                    .hint_text("Search text")
                     .margin(8),
             );
-            field(&r, &mut v.query, "Cari teks", false, false);
+            field(&r, &mut v.query, "Search text", false, false);
             v.sync(text, mode);
             ui.label(if v.count == 0 {
                 "0/0".into()
@@ -154,7 +154,7 @@ pub fn show(ui: &mut Ui, v: &mut Viewer, text: &str, mode: u8, h: f32, page_copy
                 v.page -= 1;
                 v.jump = true;
             }
-            ui.label(format!("Hal. {} / {}", v.page + 1, v.pages.len()));
+            ui.label(format!("Page {} / {}", v.page + 1, v.pages.len()));
             if ui
                 .add_enabled(v.page + 1 < v.pages.len(), Button::new("›"))
                 .clicked()
@@ -170,7 +170,7 @@ pub fn show(ui: &mut Ui, v: &mut Viewer, text: &str, mode: u8, h: f32, page_copy
                 v.page = v.pages.len() - 1;
                 v.jump = true;
             }
-            if page_copy && ui.button("Salin halaman").clicked() {
+            if page_copy && ui.button("Copy page").clicked() {
                 let end = v.pages.get(v.page + 1).map_or(text.len(), |p| p.offset);
                 ui.ctx()
                     .copy_text(text[v.pages[v.page].offset..end].to_owned());
@@ -219,7 +219,7 @@ pub fn json_body(ui: &mut Ui, text: &mut String, h: f32) {
             ui.set_min_width(ui.available_width());
             ui.set_min_height((h - 28.).max(60.));
             if text.is_empty() {
-                ui.colored_label(colors().dim, "Ketuk untuk menulis JSON");
+                ui.colored_label(colors().dim, "Tap to write JSON");
             } else {
                 let preview = rustman_core::text::head_capped(text, crate::viewer::PAGE);
                 let (job, _) = numbered(
@@ -239,7 +239,7 @@ pub fn json_body(ui: &mut Ui, text: &mut String, h: f32) {
                         let (pos, galley) = layout_code(ui, job);
                         ui.painter().galley(pos, galley, Color32::WHITE);
                         if preview.len() != text.len() {
-                            ui.colored_label(colors().dim, "Ketuk untuk membuka seluruh JSON");
+                            ui.colored_label(colors().dim, "Tap to open full JSON");
                         }
                     });
             }
@@ -249,5 +249,5 @@ pub fn json_body(ui: &mut Ui, text: &mut String, h: f32) {
         ui.id().with("body_json"),
         Sense::click(),
     );
-    field(&r, text, "Body JSON", true, false);
+    field(&r, text, "JSON Body", true, false);
 }

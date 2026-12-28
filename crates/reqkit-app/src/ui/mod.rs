@@ -83,7 +83,7 @@ impl App {
             Ok(s) => (s, String::new()),
             Err(e) => (
                 Settings::default(),
-                format!("Gagal membaca pengaturan · {e}"),
+                format!("Failed to load settings · {e}"),
             ),
         };
         Ok(Self {
@@ -128,7 +128,7 @@ impl App {
 
     fn add(&mut self, d: Draft) {
         if self.tabs.len() >= 8 {
-            self.msg = "Maksimum 8 tab. Tutup satu tab dulu.".into();
+            self.msg = "Maximum 8 tabs. Close a tab first.".into();
             return;
         }
         self.tabs.push(d);
@@ -165,7 +165,7 @@ impl App {
                         tab.req.sort_order = saved.sort_order;
                     }
                 }
-                self.msg = "Urutan permintaan diperbarui.".into();
+                self.msg = "Request order updated.".into();
             }
             Ok(false) => {}
             Err(e) => self.msg = e,
@@ -184,7 +184,7 @@ impl App {
             let mut out = match rx.try_recv() {
                 Ok(v) => v,
                 Err(std::sync::mpsc::TryRecvError::Empty) => continue,
-                Err(_) => Err("Tugas HTTP berhenti.".into()),
+                Err(_) => Err("HTTP task stopped.".into()),
             };
             if let Ok(r) = &mut out {
                 if r.blocked {
@@ -199,7 +199,7 @@ impl App {
                             d.remember_change(before);
                             self.remembered.clear();
                         }
-                        Err(e) => r.log.push((false, format!("set_env gagal · {e}"))),
+                        Err(e) => r.log.push((false, format!("set_env failed · {e}"))),
                     }
                 }
                 d.console = !r.log.is_empty();
@@ -222,7 +222,7 @@ impl App {
                 status: 0,
                 duration_ms: 0,
                 pretty: None,
-                summary: "Gagal".into(),
+                summary: "Failed".into(),
                 ok: false,
                 text: e,
                 headers: String::new(),
@@ -328,7 +328,7 @@ impl App {
                 .lib
                 .autosave(&self.tabs, self.active, &mut self.remembered)
         {
-            self.msg = format!("Gagal menyimpan draft · {e}");
+            self.msg = format!("Failed to save draft · {e}");
         }
     }
 
@@ -347,7 +347,7 @@ impl App {
                     ui.spacing_mut().button_padding = vec2(9., 8.);
                     ui.horizontal(|ui| {
                         if drawer_menu_button(ui, None, self.dialog == 3)
-                            .on_hover_text("Koleksi")
+                            .on_hover_text("Collections")
                             .clicked()
                         {
                             self.dialog = 3;
@@ -387,12 +387,12 @@ impl App {
                             }
                             let save_btn = if active_unsaved {
                                 Button::new(
-                                    RichText::new("● Simpan").strong().color(colors().orange),
+                                    RichText::new("● Save").strong().color(colors().orange),
                                 )
                                 .stroke(Stroke::new(1.5_f32, colors().orange))
                                 .min_size(vec2(66., 38.))
                             } else {
-                                Button::new("Simpan").min_size(vec2(64., 38.))
+                                Button::new("Save").min_size(vec2(64., 38.))
                             };
                             if ui.add(save_btn).clicked() {
                                 self.open_save_dialog();
@@ -412,7 +412,7 @@ impl App {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let drawer_open = (wide && self.side) || self.dialog == 3;
-                    if drawer_menu_button(ui, Some("Koleksi"), drawer_open).clicked() {
+                    if drawer_menu_button(ui, Some("Collections"), drawer_open).clicked() {
                         if wide {
                             self.side = !self.side;
                         } else {
@@ -432,19 +432,19 @@ impl App {
                         self.tools(ui);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(primary("+ Baru")).clicked() {
+                        if ui.add(primary("+ New")).clicked() {
                             self.add(self.blank());
                         }
                         let save_btn = if active_unsaved {
-                            Button::new(RichText::new("● Simpan").strong().color(colors().orange))
+                            Button::new(RichText::new("● Save").strong().color(colors().orange))
                                 .stroke(Stroke::new(1.5_f32, colors().orange))
                         } else {
-                            Button::new("Simpan")
+                            Button::new("Save")
                         };
                         if ui.add(save_btn).clicked() {
                             self.open_save_dialog();
                         }
-                        if ui.button("Impor / Ekspor").clicked() {
+                        if ui.button("Import / Export").clicked() {
                             self.dialog = 2;
                             self.transfer.clear();
                         }
@@ -491,7 +491,7 @@ impl App {
             }
             let full = ui.available_width();
             if ui
-                .add_sized([full, 44.], Button::new("Riwayat"))
+                .add_sized([full, 44.], Button::new("History"))
                 .clicked()
             {
                 match self.lib.history() {
@@ -507,13 +507,13 @@ impl App {
                 }
             }
             if ui
-                .add_sized([full, 44.], Button::new("Cari cepat"))
+                .add_sized([full, 44.], Button::new("Quick Search"))
                 .clicked()
             {
                 self.launch_commands();
             }
             if ui
-                .add_sized([full, 44.], Button::new("Impor / Ekspor"))
+                .add_sized([full, 44.], Button::new("Import / Export"))
                 .clicked()
             {
                 self.dialog = 2;
@@ -537,22 +537,15 @@ impl App {
                 }
             });
             if ui
-                .add_sized([full, 44.], Button::new("Pengaturan"))
+                .add_sized([full, 44.], Button::new("Settings"))
                 .clicked()
             {
                 self.open_settings();
             }
             ui.add_space(4.);
-            ui.colored_label(
-                colors().dim,
-                format!(
-                    "ReqKit {} · Timeout {} dtk",
-                    env!("CARGO_PKG_VERSION"),
-                    net.seconds
-                ),
-            );
+            ui.colored_label(colors().dim, format!("Timeout {}s", net.seconds));
             modal_footer(ui, |ui| {
-                if ui.add(secondary("Tutup")).clicked() {
+                if ui.add(secondary("Close")).clicked() {
                     close = true;
                 }
             });
@@ -585,20 +578,20 @@ impl App {
                         } else {
                             if unsaved {
                                 ui.label(
-                                    RichText::new("● Belum disimpan")
+                                    RichText::new("● Unsaved")
                                         .strong()
                                         .color(colors().orange)
                                         .size(12.),
                                 );
                             }
                             ui.label(
-                                RichText::new(format!("{} dtk", self.settings.network.seconds))
+                                RichText::new(format!("{}s", self.settings.network.seconds))
                                     .color(colors().green)
                                     .size(12.),
                             );
                             ui.add(
                                 Label::new(
-                                    RichText::new(concat!("ReqKit ", env!("CARGO_PKG_VERSION")))
+                                    RichText::new("Local storage · unencrypted")
                                         .color(colors().dim)
                                         .size(12.),
                                 )
@@ -618,10 +611,10 @@ impl App {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Cari cepat").clicked() {
+                    if ui.button("Quick Search").clicked() {
                         self.launch_commands();
                     }
-                    if ui.button("Pengaturan").clicked() {
+                    if ui.button("Settings").clicked() {
                         self.open_settings();
                     }
                     let d = &self.tabs[self.active];
@@ -636,7 +629,7 @@ impl App {
                     if size.x > 770. {
                         let net = self.settings.network;
                         ui.label(
-                            RichText::new(format!("{} dtk", net.seconds))
+                            RichText::new(format!("{}s", net.seconds))
                                 .color(colors().green)
                                 .size(12.),
                         );
@@ -653,12 +646,12 @@ impl App {
                             _ => {}
                         }
                         if self.settings.enabled {
-                            ui.colored_label(colors().accent, "Skrip global");
+                            ui.colored_label(colors().accent, "Global scripts");
                         }
                     }
                     if self.draft_unsaved(&self.tabs[self.active]) {
                         ui.label(
-                            RichText::new("● Belum disimpan")
+                            RichText::new("● Unsaved")
                                 .strong()
                                 .color(colors().orange)
                                 .size(12.),
@@ -667,11 +660,7 @@ impl App {
                     ui.add(
                         Label::new(
                             RichText::new(if self.msg.is_empty() {
-                                concat!(
-                                    "ReqKit ",
-                                    env!("CARGO_PKG_VERSION"),
-                                    "   ·   Draft dan riwayat disimpan lokal tanpa enkripsi"
-                                )
+                                "Drafts and history are stored locally without encryption"
                             } else {
                                 &self.msg
                             })
@@ -698,7 +687,7 @@ impl App {
                     ui.horizontal(|ui| {
                         for (i, d) in self.tabs.iter().enumerate() {
                             let name = if d.req.name.is_empty() {
-                                "Baru"
+                                "New"
                             } else {
                                 &d.req.name
                             };
@@ -815,34 +804,34 @@ impl App {
                                 [width, 44.],
                                 TextEdit::singleline(&mut d.req.url)
                                     .interactive(!locked_url)
-                                    .hint_text("https://, wss://, grpc:// atau grpcs://")
+                                    .hint_text("https://, wss://, grpc:// or grpcs://")
                                     .margin(Margin::symmetric(10, 10)),
                             );
                             if !locked_url {
                                 field(&url, &mut d.req.url, "URL", false, false);
                             }
                             let action_label = if d.socket.active() || d.grpc.streaming() {
-                                "Putus"
+                                "Disconnect"
                             } else if ws {
-                                "Sambung"
+                                "Connect"
                             } else if grpc && grpc_kind.is_streaming() {
                                 if compact {
                                     if grpc_kind.client_streaming() {
-                                        "Buka"
+                                        "Open"
                                     } else {
                                         "Stream"
                                     }
                                 } else if grpc_kind.client_streaming() {
-                                    "Buka stream"
+                                    "Open stream"
                                 } else {
-                                    "Mulai stream"
+                                    "Start stream"
                                 }
                             } else if d.pending.is_some() {
-                                if compact { "…" } else { "Proses…" }
+                                if compact { "…" } else { "Sending…" }
                             } else if compact {
                                 "↗"
                             } else {
-                                "Kirim  ↗"
+                                "Send  ↗"
                             };
                             let send_btn = if d.socket.active() || d.grpc.streaming() {
                                 danger(action_label).min_size(vec2(btn_w, 44.))
@@ -927,8 +916,8 @@ impl App {
                         pane_switcher(
                             ui,
                             &mut d.phone_response,
-                            "Permintaan",
-                            "Respons",
+                            "Request",
+                            "Response",
                             badge.as_ref().map(|(s, c)| (s.as_str(), *c)),
                         );
                         ui.add_space(4.);
@@ -992,7 +981,7 @@ impl App {
                             d.grpc.apply_schema(schema, &mut d.req.url);
                             d.grpc.proto_error.clear();
                             d.grpc.show_proto_modal = false;
-                            self.msg = "Skema gRPC berhasil dimuat.".into();
+                            self.msg = "gRPC schema loaded.".into();
                         }
                         Err(e) => d.grpc.proto_error = e,
                     }
@@ -1002,14 +991,14 @@ impl App {
         }
         self.msg = match value {
             Err(e) => e,
-            Ok(None) => "Pemilihan file dibatalkan.".into(),
+            Ok(None) => "File selection cancelled.".into(),
             Ok(Some((name, mime, data))) => {
                 if total - d.files.data.get(&id).map_or(0, Vec::len) + data.len() > 32 * 1024 * 1024
                 {
-                    "Total file semua tab maksimal 32 MiB.".into()
+                    "Total attached files across all tabs cannot exceed 32 MiB.".into()
                 } else {
                     match d.files.attach(&mut d.req, &id, name, mime, data) {
-                        Ok(()) => "File siap dikirim.".into(),
+                        Ok(()) => "File ready to send.".into(),
                         Err(e) => e,
                     }
                 }

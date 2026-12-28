@@ -36,7 +36,7 @@ final class Documents {
             app.startActivityForResult(intent, request);
         } catch (RuntimeException e) {
             output = null;
-            app.documentResult(22, "Pemilih dokumen tidak tersedia.");
+            app.documentResult(22, "Document picker is unavailable.");
         }
     }
 
@@ -77,7 +77,7 @@ final class Documents {
             return;
         }
         if (!"content".equals(uri.getScheme())) {
-            app.documentResult(22, "Lokasi tidak didukung.");
+            app.documentResult(22, "Unsupported location.");
             return;
         }
         new Thread(() -> {
@@ -104,11 +104,11 @@ final class Documents {
                     app.documentBytes(read(resolver, uri, LIMIT), false);
                 }
             } catch (TooLarge e) {
-                app.documentResult(22, "Batas impor 10 MiB, 2.000 entri dan 40 tingkat folder.");
+                app.documentResult(22, "Import limit is 10 MiB, 2,000 entries, and 40 folder levels.");
             } catch (Exception e) {
                 String message = code == SAVE
-                        ? "Gagal menyimpan file ekspor."
-                        : "Gagal membaca dokumen. Pastikan file berformat UTF-8 dan bisa dibuka.";
+                        ? "Failed to save export file."
+                        : "Failed to read document. Ensure the file is valid UTF-8 and accessible.";
                 app.documentResult(22, message);
             }
         }, "reqkit-storage").start();

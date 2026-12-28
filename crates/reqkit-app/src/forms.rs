@@ -122,18 +122,18 @@ pub fn save_attachments(base_dir: &Path, req: &SavedRequest, files: &Files) -> R
     let existing_total = dir_size(&root).saturating_sub(existing_req);
     let new_req: u64 = to_write.iter().map(|(_, b)| b.len() as u64).sum();
     if existing_total.saturating_add(new_req) > MAX_WORKSPACE_ATTACHMENTS {
-        return Err("Total lampiran lokal melebihi batas 100 MiB.".into());
+        return Err("Total local attachments exceed the 100 MiB limit.".into());
     }
 
-    fs::create_dir_all(&req_dir).map_err(|e| format!("Gagal membuat folder lampiran: {e}"))?;
+    fs::create_dir_all(&req_dir).map_err(|e| format!("Failed to create attachments folder: {e}"))?;
     for (id, bytes) in to_write {
         let dest = req_dir.join(id);
         let tmp = req_dir.join(format!(".{id}.tmp"));
-        fs::write(&tmp, bytes).map_err(|e| format!("Gagal menyimpan lampiran: {e}"))?;
+        fs::write(&tmp, bytes).map_err(|e| format!("Failed to save attachment: {e}"))?;
         if dest.exists() {
             let _ = fs::remove_file(&dest);
         }
-        fs::rename(&tmp, &dest).map_err(|e| format!("Gagal menyimpan lampiran: {e}"))?;
+        fs::rename(&tmp, &dest).map_err(|e| format!("Failed to save attachment: {e}"))?;
     }
     Ok(())
 }
@@ -269,9 +269,9 @@ impl Files {
             .form_data_fields
             .iter_mut()
             .find(|f| f.id == id && f.field_type == FormFieldType::File)
-            .ok_or("Kolom file sudah ditutup.")?;
+            .ok_or("File field was closed.")?;
         if self.size() - self.data.get(id).map_or(0, Vec::len) + bytes.len() > 10 * 1024 * 1024 {
-            return Err("Total file per tab maksimal 10 MiB.".into());
+            return Err("Total files per tab cannot exceed 10 MiB.".into());
         }
         let name = name
             .rsplit(['/', char::from(92)])
@@ -296,10 +296,10 @@ impl Files {
         match r.resolve(Some(env)).auth {
             Auth::Jwt { secret, subject } => {
                 if secret.is_empty() || has_placeholder(&secret) || has_placeholder(&subject) {
-                    return Err("Isi secret JWT dan periksa variabel yang digunakan.".into());
+                    return Err("Enter the JWT secret and check the variables used.".into());
                 }
                 if duplicate("Authorization") {
-                    return Err("Hapus header Authorization manual saat menggunakan JWT.".into());
+                    return Err("Remove the manual Authorization header when using JWT.".into());
                 }
             }
             Auth::Cookie { cookies } => {
@@ -310,10 +310,10 @@ impl Files {
                         .filter(|s| !s.trim().is_empty())
                         .any(|p| !p.split_once('=').is_some_and(|(k, _)| !k.trim().is_empty()))
                 {
-                    return Err("Periksa Cookie. Gunakan nama=nilai; nama2=nilai2.".into());
+                    return Err("Check Cookie format. Use name=value; name2=value2.".into());
                 }
                 if duplicate("Cookie") {
-                    return Err("Hapus header Cookie manual saat menggunakan Auth Cookie.".into());
+                    return Err("Remove the manual Cookie header when using Cookie Auth.".into());
                 }
             }
             _ => {}
@@ -328,20 +328,20 @@ impl Files {
                     && f.value.is_empty())
         });
         if r.form_data_fields.is_empty() {
-            return Err("Tambahkan minimal satu kolom form aktif.".into());
+            return Err("Add at least one active form field.".into());
         }
         // Let reqwest specify the matching type and multipart boundary.
         r.headers
             .retain(|h| !h.key.eq_ignore_ascii_case("content-type"));
         for f in &mut r.form_data_fields {
             if f.key.trim().is_empty() {
-                return Err("Isi nama setiap kolom form aktif.".into());
+                return Err("Enter a name for every active form field.".into());
             }
             if f.field_type == FormFieldType::File {
                 let bytes = self
                     .data
                     .get(&f.id)
-                    .ok_or_else(|| format!("Pilih ulang file untuk kolom {}.", f.key))?;
+                    .ok_or_else(|| format!("Reselect file for field {}.", f.key))?;
                 f.file_data = Some(STANDARD.encode(bytes));
             }
         }

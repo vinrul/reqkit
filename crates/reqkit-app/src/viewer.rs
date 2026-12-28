@@ -7,7 +7,7 @@ pub const PAGE: usize = 4096;
 pub fn prettify(input: &str) -> Result<String, String> {
     serde_json::from_str::<serde::de::IgnoredAny>(input).map_err(|e| {
         format!(
-            "JSON tidak valid · baris {}, kolom {} · {}",
+            "Invalid JSON · line {}, col {} · {}",
             e.line(),
             e.column().max(1),
             e.to_string().split(" at line").next().unwrap_or_default()

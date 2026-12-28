@@ -10,13 +10,13 @@ impl App {
 
     pub(super) fn library(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if ui.button("+ Koleksi").clicked() {
+            if ui.button("+ Collection").clicked() {
                 self.new_collection();
             }
             let reorder_label = if self.reordering {
-                "✓ Selesai"
+                "✓ Done"
             } else {
-                "↕ Urutkan"
+                "↕ Reorder"
             };
             if ui
                 .add(Button::new(reorder_label).selected(self.reordering))
@@ -27,12 +27,12 @@ impl App {
         });
         if self.reordering {
             ui.label(
-                RichText::new("Gunakan ↑ / ↓ untuk mengatur urutan koleksi & Runner.")
+                RichText::new("Use ↑ / ↓ to reorder collection & Runner.")
                     .color(colors().dim)
                     .size(12.),
             );
         }
-        edit(ui, &mut self.search, "Cari permintaan");
+        edit(ui, &mut self.search, "Search requests");
         let needle = self.search.to_lowercase();
         let active_id = self
             .tabs
@@ -60,7 +60,7 @@ impl App {
                     );
                     ui.horizontal(|ui| {
                         let w = (ui.available_width() - 50.).max(60.);
-                        if left_aligned_button(ui, w, 42., title, selected).clicked() {
+                        if left_aligned_row_button(ui, w, 42., &title, colors().text, selected) {
                             self.lib.collection = c.clone();
                         }
                         if ui.add_sized([42., 42.], Button::new("…")).clicked() {
@@ -72,7 +72,7 @@ impl App {
                     }
                     if count == 0 && needle.is_empty() {
                         ui.indent((&c.id, "empty"), |ui| {
-                            ui.colored_label(colors().dim, "Belum ada permintaan");
+                            ui.colored_label(colors().dim, "No requests yet");
                         });
                     }
 
@@ -86,14 +86,7 @@ impl App {
                                 ui.add_space(6.);
                                 let label = format!("{}  {}", if folded { "+" } else { "−" }, path);
                                 let w = (ui.available_width() - 50.).max(60.);
-                                if left_aligned_button(
-                                    ui,
-                                    w,
-                                    40.,
-                                    RichText::new(label).color(colors().accent),
-                                    false,
-                                )
-                                .clicked()
+                                if left_aligned_row_button(ui, w, 40., &label, colors().accent, false)
                                 {
                                     if folded {
                                         self.ws.folded.remove(id);
@@ -153,7 +146,7 @@ impl App {
                 }
             });
         ui.add_space(6.);
-        if ui.button("Impor / Ekspor").clicked() {
+        if ui.button("Import / Export").clicked() {
             self.dialog = 2;
             self.transfer.clear();
         }
@@ -186,27 +179,46 @@ impl App {
     }
 }
 
-fn left_aligned_button(
+fn left_aligned_row_button(
     ui: &mut Ui,
     width: f32,
     height: f32,
-    text: impl Into<WidgetText>,
+    text: &str,
+    text_color: Color32,
     selected: bool,
-) -> Response {
-    ui.allocate_ui_with_layout(
-        vec2(width, height),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.set_max_width(width);
-            ui.add(
-                Button::new(text)
-                    .selected(selected)
-                    .min_size(vec2(width, height))
-                    .truncate(),
-            )
-        },
-    )
-    .inner
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact_selectable(&response, selected);
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
+        painter.rect_stroke(
+            rect,
+            visuals.corner_radius,
+            visuals.bg_stroke,
+            StrokeKind::Inside,
+        );
+
+        let pad_x = 12.;
+        let max_w = (rect.width() - pad_x * 2.).max(20.);
+        let mut job = text::LayoutJob::single_section(
+            text.to_owned(),
+            TextFormat::simple(TextStyle::Button.resolve(ui.style()), text_color),
+        );
+        job.wrap = text::TextWrapping {
+            max_width: max_w,
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('…'),
+        };
+        let galley = ui.fonts(|f| f.layout_job(job));
+        let y = rect.center().y - galley.size().y / 2.;
+        painter.galley(pos2(rect.left() + pad_x, y), galley, text_color);
+    }
+
+    response.clicked()
 }
 
 fn sidebar_request_row(

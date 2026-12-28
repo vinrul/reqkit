@@ -32,7 +32,7 @@ pub fn copy_tree_pairs(
         } else {
             ids.get(&g.parent_id)
                 .cloned()
-                .ok_or("Folder induk tidak ditemukan")?
+                .ok_or("Parent folder not found")?
         };
         let copy = Group::new(parent, g.parent_is_collection, g.name.clone(), g.sort_order);
         store::create_group(db, &copy)?;
@@ -215,18 +215,18 @@ impl Library {
     pub fn folder(&mut self, parent: &str, name: &str, rename: Option<&str>) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("Masukkan nama folder.".into());
+            return Err("Enter a folder name.".into());
         }
         if self.groups.iter().any(|g| {
             g.parent_id == parent
                 && Some(g.id.as_str()) != rename
                 && g.name.to_lowercase() == name.to_lowercase()
         }) {
-            return Err("Folder sudah ada.".into());
+            return Err("Folder already exists.".into());
         }
         let root = self.collections.iter().any(|c| c.id == parent);
         if !root && !self.groups.iter().any(|g| g.id == parent) {
-            return Err("Induk tidak ditemukan.".into());
+            return Err("Parent not found.".into());
         }
         if let Some(id) = rename {
             store::update_group(&self.db, id, name)?;
@@ -238,7 +238,7 @@ impl Library {
     }
     pub fn delete_collection(&mut self, id: &str) -> Result<(), String> {
         if !self.collections.iter().any(|c| c.id == id) {
-            return Err("Koleksi tidak ditemukan".into());
+            return Err("Collection not found".into());
         }
         let doomed_ids: Vec<String> = self
             .requests
@@ -248,7 +248,7 @@ impl Library {
             .collect();
         let tx = self.db.transaction().map_err(|e| e.to_string())?;
         if self.collections.len() == 1 {
-            store::create_collection(&tx, &Collection::new("Koleksi lokal".into()))?;
+            store::create_collection(&tx, &Collection::new("Local collection".into()))?;
         }
         store::delete_collection(&tx, id)?;
         tx.commit().map_err(|e| e.to_string())?;
@@ -258,7 +258,7 @@ impl Library {
         }
         self.collections = store::get_collections(&self.db)?;
         if self.collection.id == id {
-            self.collection = self.collections.first().ok_or("Koleksi kosong")?.clone();
+            self.collection = self.collections.first().ok_or("Collections empty")?.clone();
         }
         self.refresh()
     }
@@ -273,7 +273,7 @@ impl Library {
                 .iter()
                 .any(|e| Some(e.id.as_str()) != id && e.name.to_lowercase() == name.to_lowercase())
         {
-            return Err("Isi nama environment yang belum digunakan.".into());
+            return Err("Enter a unique environment name.".into());
         }
         let variables = serde_json::from_str(json)
             .map_err(|e| format!("Gunakan objek JSON dengan nilai teks. {e}"))?;
@@ -306,7 +306,7 @@ impl Library {
         store::history_summaries(&self.db, 100)
     }
     pub fn replay(&self, id: &str) -> Result<Draft, String> {
-        let h = store::history_entry(&self.db, id)?.ok_or("Riwayat tidak ditemukan")?;
+        let h = store::history_entry(&self.db, id)?.ok_or("History entry not found")?;
         let mut r = h
             .request
             .duplicate_in(self.collection.id.clone(), h.request.name.clone());

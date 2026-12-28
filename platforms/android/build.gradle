@@ -2,8 +2,8 @@ plugins {
     id 'com.android.application' version '9.0.1'
 }
 
-def versionNameProp = providers.gradleProperty('reqkitVersionName').orNull?.trim() ?: '0.15.0'
-def versionCodeProp = (providers.gradleProperty('reqkitVersionCode').orNull?.trim() ?: '19').toInteger()
+def versionNameProp = providers.gradleProperty('reqkitVersionName').orNull?.trim() ?: '1.0.0'
+def versionCodeProp = (providers.gradleProperty('reqkitVersionCode').orNull?.trim() ?: '1').toInteger()
 
 // Release signing: supports -PreqkitSigningFile=..., env vars REQKIT_ANDROID_KEYSTORE_*,
 // or legacy -PrustmanSigningFile=... . Debug builds require no signing secrets.

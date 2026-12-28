@@ -105,7 +105,7 @@ export ANDROID_NDK_HOME
 
 if [[ -z "$VERSION" ]]; then
   VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' "$REPO/Cargo.toml" | head -n 1)"
-  VERSION="${VERSION:-0.15.0}"
+  VERSION="${VERSION:-1.0.0}"
 fi
 
 GRADLE_ARGS=("-PreqkitVersionName=$VERSION")

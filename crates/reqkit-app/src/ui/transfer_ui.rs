@@ -4,7 +4,7 @@ use rustman_formats::import::{PastedCommand, classify_pasted_command};
 
 impl App {
     fn target_collection(&mut self, ui: &mut Ui) {
-        ui.strong("Koleksi");
+        ui.strong("Collection");
         ComboBox::from_id_salt("transfer_target")
             .width(ui.available_width() - 10.)
             .selected_text(&self.lib.collection.name)
@@ -35,14 +35,14 @@ impl App {
             .filter(|_| *label == "URL")
             .map(|s| s.format.as_str())
             .unwrap_or(label);
-        ui.strong(format!("Pratinjau · {format}"));
+        ui.strong(format!("Preview · {format}"));
         ScrollArea::vertical()
             .id_salt("preview")
             .max_height(152.)
             .show(ui, |ui| {
                 for tree in &out.collections {
                     ui.label(format!(
-                        "{}   ·   {} folder   ·   {} permintaan",
+                        "{}   ·   {} folders   ·   {} requests",
                         tree.collection.name,
                         tree.all_groups().len(),
                         tree.all_requests().len()
@@ -56,42 +56,42 @@ impl App {
             ui.checkbox(
                 &mut self.io.envs,
                 format!(
-                    "Impor {} environment sebagai nonaktif",
+                    "Import {} environments as inactive",
                     out.environments.len()
                 ),
             );
             ui.colored_label(
                 colors().dim,
-                "Nilai environment disimpan tanpa enkripsi. Periksa sumbernya.",
+                "Environment values are stored without encryption. Verify the source.",
             );
         }
         ui.separator();
         ui.radio_value(
             &mut self.io.merge,
             false,
-            "Koleksi baru · nama yang sama diberi nomor",
+            "New collection · duplicate names get numbered",
         );
-        ui.radio_value(&mut self.io.merge, true, "Tambahkan ke koleksi yang ada");
+        ui.radio_value(&mut self.io.merge, true, "Add to existing collection");
         if self.io.merge {
             self.target_collection(ui);
         }
         ui.colored_label(
             colors().dim,
-            "Data lama tidak ditimpa. Kredensial umum disaring dan file perlu dipilih ulang.",
+            "Existing data is not overwritten. Common credentials are stripped and files must be reselected.",
         );
         modal_footer(ui, |ui| {
-            if ui.add(primary("Impor sekarang")).clicked() {
+            if ui.add(primary("Import now")).clicked() {
                 let out = &self.io.preview.as_ref().unwrap().1;
                 match self.lib.apply_import(out, self.io.merge, self.io.envs) {
                     Ok(n) => {
                         self.search.clear();
-                        self.msg = format!("{n} permintaan diimpor · {}", self.lib.collection.name);
+                        self.msg = format!("Imported {n} requests · {}", self.lib.collection.name);
                         self.close_transfer();
                     }
                     Err(e) => self.io.error = e,
                 }
             }
-            if ui.add(secondary("Kembali")).clicked() {
+            if ui.add(secondary("Back")).clicked() {
                 self.io.preview = None;
                 self.io.error.clear();
             }
@@ -101,34 +101,34 @@ impl App {
     fn import_text(&mut self, ui: &mut Ui) {
         ui.colored_label(
             colors().dim,
-            "Postman v2, Rustman JSON, OpenAPI 3, Swagger 2, Bruno dan HTTPie",
+            "Postman v2, Rustman JSON, OpenAPI 3, Swagger 2, Bruno, and HTTPie",
         );
         ui.horizontal_wrapped(|ui| {
-            if ui.add(primary("Pilih file")).clicked() {
+            if ui.add(primary("Choose file")).clicked() {
                 self.io.launch(64);
             }
-            if ui.add(secondary("Folder Bruno")).clicked() {
+            if ui.add(secondary("Bruno folder")).clicked() {
                 self.io.launch(128);
             }
         });
         ui.separator();
-        ui.label("Atau tempel koleksi, cURL atau perintah HTTPie");
+        ui.label("Or paste a collection, cURL, or HTTPie command");
         area(
             ui,
             &mut self.transfer,
-            "Teks koleksi atau perintah",
+            "Collection text or command",
             (ui.ctx().screen_rect().height() - 400.).clamp(80., 175.),
         );
         ui.horizontal_wrapped(|ui| {
-            if ui.add(secondary("Tempel")).clicked() {
+            if ui.add(secondary("Paste")).clicked() {
                 self.read_clipboard = true;
             }
-            if ui.add(secondary("Buka cURL / HTTPie")).clicked() {
+            if ui.add(secondary("Open cURL / HTTPie")).clicked() {
                 let text = self.transfer.trim();
                 if matches!(classify_pasted_command(text), PastedCommand::Other) {
-                    self.io.error = "Masukkan perintah cURL atau HTTPie.".into();
+                    self.io.error = "Enter a valid cURL or HTTPie command.".into();
                 } else if self.tabs.len() >= 8 {
-                    self.io.error = "Tutup satu tab dulu.".into();
+                    self.io.error = "Close a tab first.".into();
                 } else {
                     match Draft::curl(text, self.lib.collection.id.clone()) {
                         Ok(d) => {
@@ -139,7 +139,7 @@ impl App {
                     }
                 }
             }
-            if ui.add(primary("Baca koleksi")).clicked() {
+            if ui.add(primary("Parse collection")).clicked() {
                 let text = self.transfer.clone();
                 self.io.start(move || transfer::parse(&text));
             }
@@ -147,41 +147,41 @@ impl App {
     }
 
     fn import_url(&mut self, ui: &mut Ui) {
-        ui.strong("URL dokumen JSON, YAML atau .bru");
+        ui.strong("Document URL (JSON, YAML, or .bru)");
         edit(ui, &mut self.io.url, "https://example.org/openapi.json");
         ui.colored_label(
             colors().dim,
             format!(
-                "Environment aktif · {}",
+                "Active environment · {}",
                 self.lib
                     .active_env()
-                    .map_or("Tidak ada", |e| e.name.as_str())
+                    .map_or("None", |e| e.name.as_str())
             ),
         );
         let response = ui.add(
             TextEdit::singleline(&mut self.io.header)
                 .password(true)
-                .hint_text("Header opsional · Authorization: Bearer {{token}}")
+                .hint_text("Optional header · Authorization: Bearer {{token}}")
                 .desired_width(f32::INFINITY)
                 .margin(Margin::symmetric(12, 10)),
         );
         field(
             &response,
             &mut self.io.header,
-            "Header opsional",
+            "Optional header",
             false,
             true,
         );
         ui.colored_label(
             colors().dim,
-            "Periksa alamat tujuan sebelum mengirim header. Batas dokumen 10 MiB.",
+            "Verify the destination URL before sending headers. Document limit is 10 MiB.",
         );
         ui.horizontal(|ui| {
-            if ui.add(secondary("Tempel URL")).clicked() {
+            if ui.add(secondary("Paste URL")).clicked() {
                 self.read_clipboard = true;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(primary("Ambil dokumen")).clicked() {
+                if ui.add(primary("Fetch document")).clicked() {
                     let url = self.io.url.trim().to_owned();
                     let header = self.io.header.clone();
                     let env = self.lib.active_env().cloned();
@@ -224,12 +224,12 @@ impl App {
     }
 
     fn export_ui(&mut self, ui: &mut Ui) {
-        ui.strong("Format ekspor");
+        ui.strong("Export format");
         for (i, label) in [
-            "Postman v2.1 · satu koleksi",
-            "Rustman JSON · satu koleksi",
-            "Rustman JSON · semua koleksi",
-            "cURL · tab aktif",
+            "Postman v2.1 · single collection",
+            "Rustman JSON · single collection",
+            "Rustman JSON · all collections",
+            "cURL · active tab",
         ]
         .iter()
         .enumerate()
@@ -241,13 +241,13 @@ impl App {
         }
         ui.colored_label(
             colors().dim,
-            "Kredensial umum disaring. Periksa URL, parameter dan body sebelum berbagi. File lampiran dan environment tidak disertakan.",
+            "Common credentials are stripped. Review URLs, params, and body before sharing. File attachments and environments are excluded.",
         );
         ui.horizontal(|ui| {
-            let copy = ui.add(secondary("Salin")).clicked();
+            let copy = ui.add(secondary("Copy")).clicked();
             let mut save = false;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                save = ui.add(primary("Simpan file")).clicked();
+                save = ui.add(primary("Save file")).clicked();
             });
             if save || copy {
                 match self.generate() {
@@ -257,11 +257,11 @@ impl App {
                     }
                     Ok((_, text)) if text.len() <= 128 * 1024 => {
                         ui.ctx().copy_text(text);
-                        self.msg = "Ekspor disalin".into();
+                        self.msg = "Export copied".into();
                         self.close_transfer();
                     }
                     Ok(_) => {
-                        self.io.error = "Terlalu besar untuk clipboard. Gunakan Simpan file.".into()
+                        self.io.error = "Too large for clipboard. Use Save file instead.".into()
                     }
                     Err(e) => self.io.error = e,
                 }
@@ -279,7 +279,7 @@ impl App {
             let w = modal_width(ctx.screen_rect().size(), 610.);
             ui.set_width(w);
             ui.set_max_width(w);
-            if modal_header(ui, "Impor / Ekspor", can_close) {
+            if modal_header(ui, "Import / Export", can_close) {
                 close = true;
             }
             ScrollArea::vertical()
@@ -290,14 +290,14 @@ impl App {
                     if self.io.pending.is_some() || self.io.busy {
                         ui.horizontal(|ui| {
                             ui.spinner();
-                            ui.label("Memproses dokumen…");
+                            ui.label("Processing document…");
                         });
                     } else if self.io.preview.is_some() {
                         self.preview_import(ui);
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             for (i, label) in
-                                ["File / Teks", "Dari URL", "Ekspor"].iter().enumerate()
+                                ["File / Text", "From URL", "Export"].iter().enumerate()
                             {
                                 if tab(ui, label, self.io.page == i) {
                                     self.io.page = i;
@@ -319,7 +319,7 @@ impl App {
                 });
             if self.io.preview.is_none() {
                 modal_footer(ui, |ui| {
-                    if ui.add_enabled(can_close, secondary("Tutup")).clicked() {
+                    if ui.add_enabled(can_close, secondary("Close")).clicked() {
                         close = true;
                     }
                 });
@@ -342,7 +342,7 @@ impl App {
         if code == 22 {
             self.io.error = text;
         } else if code == 23 {
-            self.msg = "File ekspor disimpan".into();
+            self.msg = "Export file saved".into();
             self.close_transfer();
         }
     }

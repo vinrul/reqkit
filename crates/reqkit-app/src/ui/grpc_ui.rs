@@ -31,9 +31,9 @@ impl App {
                 .unwrap_or_else(|| {
                     (
                         if d.grpc.schema.is_some() {
-                            "Pilih service / method".into()
+                            "Select service / method".into()
                         } else {
-                            "Belum ada skema (Reflection / .proto)".into()
+                            "No schema loaded (Reflection / .proto)".into()
                         },
                         colors().dim,
                     )
@@ -73,7 +73,7 @@ impl App {
                 .add_enabled(
                     !reflecting && !d.grpc.streaming(),
                     Button::new(if reflecting {
-                        "Memuat…"
+                        "Loading…"
                     } else {
                         "Reflection"
                     }),
@@ -83,7 +83,7 @@ impl App {
                 trigger_reflect = true;
             }
             if ui
-                .add_enabled(!d.grpc.streaming(), Button::new("Muat .proto"))
+                .add_enabled(!d.grpc.streaming(), Button::new("Load .proto"))
                 .clicked()
             {
                 trigger_proto_modal = true;
@@ -91,7 +91,7 @@ impl App {
             if ui
                 .add_enabled(
                     d.grpc.sample_for_selected().is_some(),
-                    Button::new("Contoh JSON"),
+                    Button::new("Sample JSON"),
                 )
                 .clicked()
             {
@@ -162,8 +162,8 @@ impl App {
             pane_switcher(
                 ui,
                 &mut d.phone_response,
-                "Pesan",
-                if streaming_ui { "Stream" } else { "Respons" },
+                "Message",
+                if streaming_ui { "Stream" } else { "Response" },
                 badge.as_ref().map(|(s, c)| (s.as_str(), *c)),
             );
             ui.add_space(4.);
@@ -211,31 +211,31 @@ impl App {
             let modal_w = modal_width(size, 620.);
             ui.set_width(modal_w);
             ui.set_max_width(modal_w);
-            if modal_header(ui, "Muat skema .proto / descriptor", true) {
+            if modal_header(ui, "Load .proto / descriptor schema", true) {
                 close = true;
             }
             ui.colored_label(
                 colors().dim,
-                "Impor file .proto / .binpb (FileDescriptorSet) atau tempel definisi .proto langsung. Import standar google/protobuf/* didukung otomatis.",
+                "Import a .proto / .binpb (FileDescriptorSet) file or paste a .proto definition directly. Standard google/protobuf/* imports are supported automatically.",
             );
             ui.horizontal_wrapped(|ui| {
                 #[cfg(any(target_os = "android", target_os = "ios"))]
                 if ui
                     .add_enabled(
                         d.files.pick.is_none(),
-                        primary("Pilih file .proto / .binpb"),
+                        primary("Choose .proto / .binpb file"),
                     )
                     .clicked()
                 {
                     pick_file = true;
                 }
-                if ui.add(secondary("Tempel teks")).clicked() {
+                if ui.add(secondary("Paste text")).clicked() {
                     paste_req = true;
                 }
             });
-            ui.strong("Nama file");
+            ui.strong("File name");
             edit(ui, &mut d.grpc.proto_name, "service.proto");
-            ui.strong("Isi file .proto");
+            ui.strong(".proto content");
             area(
                 ui,
                 &mut d.grpc.proto_text,
@@ -246,7 +246,7 @@ impl App {
                 ui.colored_label(colors().fail, &d.grpc.proto_error);
             }
             modal_footer(ui, |ui| {
-                if ui.add(primary("Muat skema")).clicked() {
+                if ui.add(primary("Load schema")).clicked() {
                     match Schema::from_proto_source(&d.grpc.proto_name, &d.grpc.proto_text) {
                         Ok(schema) => {
                             d.grpc.apply_schema(schema, &mut d.req.url);
@@ -256,7 +256,7 @@ impl App {
                         Err(e) => d.grpc.proto_error = e,
                     }
                 }
-                if ui.add(secondary("Batal")).clicked() {
+                if ui.add(secondary("Cancel")).clicked() {
                     close = true;
                 }
             });
@@ -289,7 +289,7 @@ impl App {
             let modal_w = modal_width(size, 580.);
             ui.set_width(modal_w);
             ui.set_max_width(modal_w);
-            if modal_header(ui, "Pilih Method gRPC", true) {
+            if modal_header(ui, "Select gRPC Method", true) {
                 close = true;
             }
             if !d.grpc.status_note.is_empty() {
@@ -298,27 +298,27 @@ impl App {
 
             let Some(schema) = d.grpc.schema.clone() else {
                 ui.add_space(6.);
-                ui.label("Skema gRPC belum dimuat. Ambil otomatis lewat Server Reflection atau impor file .proto.");
+                ui.label("No gRPC schema loaded yet. Fetch via Server Reflection or import a .proto file.");
                 ui.add_space(6.);
                 ui.horizontal_wrapped(|ui| {
                     if ui.add(primary("Reflection")).clicked() {
                         run_reflect = true;
                         close = true;
                     }
-                    if ui.add(secondary("Muat .proto")).clicked() {
+                    if ui.add(secondary("Load .proto")).clicked() {
                         open_proto = true;
                         close = true;
                     }
                 });
                 modal_footer(ui, |ui| {
-                    if ui.add(secondary("Tutup")).clicked() {
+                    if ui.add(secondary("Close")).clicked() {
                         close = true;
                     }
                 });
                 return;
             };
 
-            edit(ui, &mut d.grpc.method_search, "Cari service atau method");
+            edit(ui, &mut d.grpc.method_search, "Search service or method");
             let needle = d.grpc.method_search.trim().to_lowercase();
             let filtered: Vec<_> = schema
                 .methods
@@ -332,7 +332,7 @@ impl App {
 
             ui.colored_label(
                 colors().dim,
-                format!("{} dari {} method", filtered.len(), schema.methods.len()),
+                format!("{} of {} methods", filtered.len(), schema.methods.len()),
             );
 
             let max_list_h = (size.y - 300.).clamp(160., 440.);
@@ -347,7 +347,7 @@ impl App {
                     ui.set_max_width(modal_w);
                     let row_w = ui.available_width().min(modal_w).max(180.);
                     if filtered.is_empty() {
-                        ui.colored_label(colors().dim, "Tidak ada method yang cocok.");
+                        ui.colored_label(colors().dim, "No matching methods found.");
                     }
                     for m in filtered {
                         let selected = d.grpc.selected_method == m.full_path;
@@ -358,7 +358,7 @@ impl App {
                 });
 
             modal_footer(ui, |ui| {
-                if ui.add(secondary("Tutup")).clicked() {
+                if ui.add(secondary("Close")).clicked() {
                     close = true;
                 }
             });
@@ -575,7 +575,7 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
         let page = if d.page > 3 { 0 } else { d.page };
         let tabbar_top = ui.cursor().top();
         ui.horizontal_wrapped(|ui| {
-            for (i, name) in ["Pesan (JSON)", "Metadata", "Auth", "Variabel"]
+            for (i, name) in ["Message (JSON)", "Metadata", "Auth", "Variables"]
                 .iter()
                 .enumerate()
             {
@@ -600,9 +600,9 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
                                     colors().dim
                                 },
                                 if d.grpc.stream_connected() {
-                                    "● Stream aktif"
+                                    "● Stream active"
                                 } else {
-                                    "Menyambungkan…"
+                                    "Connecting…"
                                 },
                             );
                         }
@@ -610,7 +610,7 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
                             if ui
                                 .add_enabled(
                                     d.grpc.can_send_stream_message(),
-                                    primary("Kirim pesan"),
+                                    primary("Send message"),
                                 )
                                 .clicked()
                                 && let Err(e) = d.grpc.send_stream_message()
@@ -620,7 +620,7 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
                             if ui
                                 .add_enabled(
                                     d.grpc.can_send_stream_message(),
-                                    secondary("Selesai kirim"),
+                                    secondary("Finish send"),
                                 )
                                 .clicked()
                             {
@@ -635,27 +635,27 @@ fn grpc_request_pane(ui: &mut Ui, d: &mut Draft, h: f32, streaming_ui: bool, msg
                     area(
                         ui,
                         &mut d.grpc.stream_input,
-                        "Pesan JSON untuk stream gRPC\n{}",
+                        "JSON message for gRPC stream\n{}",
                         editor_h,
                     );
                 } else {
                     #[cfg(any(target_os = "android", target_os = "ios"))]
                     code::json_body(ui, &mut d.req.body, height);
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                    area(ui, &mut d.req.body, "Pesan JSON untuk gRPC\n{}", height);
+                    area(ui, &mut d.req.body, "JSON message for gRPC\n{}", height);
                 }
             }
             1 => area(
                 ui,
                 &mut d.headers,
-                "Metadata gRPC (satu per baris)\nx-request-id: 123\nx-trace: {{trace}}",
+                "gRPC metadata (one per line)\nx-request-id: 123\nx-trace: {{trace}}",
                 height,
             ),
             2 => request::auth_panel(ui, d),
             _ => area(
                 ui,
                 &mut d.vars,
-                "Variabel tab · JSON\n{\"token\":\"abc\"}",
+                "Tab variables · JSON\n{\"token\":\"abc\"}",
                 height,
             ),
         }
@@ -673,10 +673,10 @@ fn grpc_stream_pane(ui: &mut Ui, d: &mut Draft, h: f32) {
                 d.show_headers = true;
             }
             if !d.show_headers {
-                if ui.button("Bersihkan").clicked() {
+                if ui.button("Clear").clicked() {
                     d.grpc.stream_logs.clear();
                 }
-                if ui.button("Salin").clicked() {
+                if ui.button("Copy").clicked() {
                     let all = d
                         .grpc
                         .stream_logs
@@ -702,7 +702,7 @@ fn grpc_stream_pane(ui: &mut Ui, d: &mut Draft, h: f32) {
                 combined.push_str(&d.grpc.stream_trailers);
             }
             if combined.is_empty() {
-                ui.colored_label(colors().dim, "Belum ada header atau trailer stream.");
+                ui.colored_label(colors().dim, "No stream headers or trailers yet.");
             } else {
                 ScrollArea::vertical()
                     .id_salt("grpc_stream_headers")
@@ -719,15 +719,15 @@ fn grpc_stream_pane(ui: &mut Ui, d: &mut Draft, h: f32) {
             ui.vertical_centered(|ui| {
                 let hint = match d.grpc.active_kind() {
                     RpcKind::ServerStreaming => {
-                        "Isi pesan JSON lalu ketuk Mulai stream untuk menerima pesan dari server."
+                        "Enter a JSON message and tap Start stream to receive messages from the server."
                     }
                     RpcKind::ClientStreaming => {
-                        "Ketuk Buka stream, kirim satu atau lebih pesan JSON, lalu ketuk Selesai kirim."
+                        "Tap Open stream, send one or more JSON messages, then tap Finish send."
                     }
                     RpcKind::BidiStreaming => {
-                        "Ketuk Buka stream untuk mulai mengirim dan menerima pesan dua arah."
+                        "Tap Open stream to start sending and receiving bidirectional messages."
                     }
-                    RpcKind::Unary => "Pilih method streaming atau ketuk Kirim.",
+                    RpcKind::Unary => "Select a streaming method or tap Send.",
                 };
                 ui.label(RichText::new(hint).color(colors().dim));
             });
@@ -741,8 +741,8 @@ fn grpc_stream_pane(ui: &mut Ui, d: &mut Draft, h: f32) {
             .show(ui, |ui| {
                 for (kind, entry) in &d.grpc.stream_logs {
                     let (tag, tint) = match kind {
-                        StreamLogKind::Sent => ("KIRIM", colors().accent),
-                        StreamLogKind::Received => ("MASUK", colors().green),
+                        StreamLogKind::Sent => ("SENT", colors().accent),
+                        StreamLogKind::Received => ("RECV", colors().green),
                         StreamLogKind::Info => ("INFO", colors().blue),
                         StreamLogKind::Error => ("ERROR", colors().fail),
                     };
@@ -775,8 +775,8 @@ fn grpc_stream_pane(ui: &mut Ui, d: &mut Draft, h: f32) {
 
 fn log_tag(kind: StreamLogKind) -> &'static str {
     match kind {
-        StreamLogKind::Sent => "KIRIM",
-        StreamLogKind::Received => "MASUK",
+        StreamLogKind::Sent => "SENT",
+        StreamLogKind::Received => "RECV",
         StreamLogKind::Info => "INFO",
         StreamLogKind::Error => "ERROR",
     }

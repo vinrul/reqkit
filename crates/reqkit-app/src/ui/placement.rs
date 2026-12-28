@@ -32,7 +32,7 @@ impl App {
             }
         } else {
             let Some(r) = self.lib.requests.iter().find(|r| r.id == self.item_id) else {
-                self.name_error = "Permintaan tidak ditemukan.".into();
+                self.name_error = "Request not found.".into();
                 return;
             };
             let collection = self
@@ -85,9 +85,9 @@ impl App {
         self.dialog = 0;
         let name = &self.lib.collection.name;
         self.msg = match d.mode {
-            Mode::New => format!("{} dibuat di {name}. Isi URL lalu simpan.", req.name),
-            Mode::Copy => format!("{} disalin ke {name}", req.name),
-            Mode::Move => format!("{} dipindahkan ke {name}", req.name),
+            Mode::New => format!("Created {} in {name}. Enter URL and save.", req.name),
+            Mode::Copy => format!("Copied {} to {name}", req.name),
+            Mode::Move => format!("Moved {} to {name}", req.name),
         };
         if d.mode == Mode::Move {
             for tab in &mut self.tabs {
@@ -103,7 +103,7 @@ impl App {
                 self.active = self.tabs.len() - 1;
             } else {
                 self.msg = format!(
-                    "{} tersimpan di {name}. Tutup satu tab untuk membukanya.",
+                    "Saved {} in {name}. Close a tab to open it.",
                     req.name
                 );
             }
@@ -123,9 +123,9 @@ impl App {
             ui.set_width(w);
             ui.set_max_width(w);
             let (title,action)=match d.mode{
-                Mode::New=>("Permintaan baru","Buat permintaan"),
-                Mode::Move=>("Pindahkan permintaan","Pindahkan"),
-                Mode::Copy=>("Salin permintaan","Salin"),
+                Mode::New=>("New request","Create request"),
+                Mode::Move=>("Move request","Move"),
+                Mode::Copy=>("Copy request","Copy"),
             };
             if modal_header(ui, title, true) {
                 cancel = true;
@@ -133,7 +133,7 @@ impl App {
             ScrollArea::vertical().max_height((size.y - 200.).max(140.)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 if d.mode==Mode::New{
-                    edit(ui,&mut d.name,"Nama permintaan");
+                    edit(ui,&mut d.name,"Request name");
                     ui.horizontal_wrapped(|ui|{
                         for m in HttpMethod::all(){
                             if ui.add(Button::new(RichText::new(m.as_str()).color(method_color(m))).selected(&d.method==m)).clicked(){d.method=m.clone()}
@@ -141,9 +141,9 @@ impl App {
                     });
                 }else{
                     ui.add(Label::new(&d.source).truncate());
-                    ui.colored_label(colors().dim,if d.mode==Mode::Move{"Perubahan yang belum disimpan tetap ada di tab terbuka."}else{"Salinan memakai versi terakhir yang disimpan. Permintaan asli tetap di tempatnya."});
+                    ui.colored_label(colors().dim,if d.mode==Mode::Move{"Unsaved changes remain in open tabs."}else{"Copies use the last saved version. The original request stays in place."});
                 }
-                ui.strong("Koleksi tujuan");
+                ui.strong("Target collection");
                 let name=self.lib.collections.iter().find(|c|c.id==d.collection).map(|c|c.name.as_str()).unwrap_or_default();
                 ComboBox::from_id_salt("dest_collection").width(ui.available_width()-8.).selected_text(name).show_ui(ui,|ui|{
                     for c in &self.lib.collections{
@@ -152,21 +152,21 @@ impl App {
                 });
                 let folders=self.lib.folders(&d.collection);
                 if !folders.is_empty(){
-                    ui.label("Folder tujuan");
-                    let label=folders.iter().find(|(id,_)|Some(id)==d.folder.as_ref()).map(|(_,s)|s.as_str()).unwrap_or("Tanpa folder");
+                    ui.label("Target folder");
+                    let label=folders.iter().find(|(id,_)|Some(id)==d.folder.as_ref()).map(|(_,s)|s.as_str()).unwrap_or("No folder");
                     ComboBox::from_id_salt("dest_folder").width(ui.available_width()-8.).selected_text(label).show_ui(ui,|ui|{
-                        ui.selectable_value(&mut d.folder,None,"Tanpa folder");
+                        ui.selectable_value(&mut d.folder,None,"No folder");
                         for (id,path) in folders{ui.selectable_value(&mut d.folder,Some(id),path);}
                     });
                 }
-                if d.mode==Mode::New{ui.colored_label(colors().dim,"URL dan detail lainnya bisa diisi setelah dibuat.");}
+                if d.mode==Mode::New{ui.colored_label(colors().dim,"URL and other details can be edited after creation.");}
             });
             if !d.error.is_empty() {
                 ui.colored_label(colors().fail, &d.error);
             }
             modal_footer(ui, |ui| {
                 commit = ui.add(primary(action)).clicked();
-                cancel = ui.add(secondary("Batal")).clicked();
+                cancel = ui.add(secondary("Cancel")).clicked();
             });
         });
         if cancel || modal.backdrop_response.clicked() {
@@ -234,7 +234,7 @@ mod tests {
         assert_ne!(copy.id, app.item_id);
         assert_eq!(copy.body, "{}");
         assert_eq!(copy.test_script, "print(\"ok\")");
-        assert_eq!(app.lib.requests[2].name, "Produk (Salinan)");
+        assert_eq!(app.lib.requests[2].name, "Produk (Copy)");
         dest.mode = Mode::Move;
         app.confirm_placement(&dest).unwrap();
         assert_eq!(app.lib.requests.len(), 3);

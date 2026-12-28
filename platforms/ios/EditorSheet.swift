@@ -443,16 +443,16 @@ final class EditorViewController: UIViewController, UITextViewDelegate, UITextFi
         row.alignment = .center
         row.translatesAutoresizingMaskIntoConstraints = false
 
-        row.addArrangedSubview(makeActionButton("Batal", primary: false, action: #selector(handleCancel)))
+        row.addArrangedSubview(makeActionButton("Cancel", primary: false, action: #selector(handleCancel)))
         row.addArrangedSubview(makeActionButton("Undo", primary: false, action: #selector(handleUndo)))
         row.addArrangedSubview(makeActionButton("Redo", primary: false, action: #selector(handleRedo)))
-        row.addArrangedSubview(makeActionButton("Pilih semua", primary: false, action: #selector(handleSelectAll)))
-        row.addArrangedSubview(makeActionButton("Salin", primary: false, action: #selector(handleCopy)))
-        row.addArrangedSubview(makeActionButton("Tempel", primary: false, action: #selector(handlePaste)))
+        row.addArrangedSubview(makeActionButton("Select all", primary: false, action: #selector(handleSelectAll)))
+        row.addArrangedSubview(makeActionButton("Copy", primary: false, action: #selector(handleCopy)))
+        row.addArrangedSubview(makeActionButton("Paste", primary: false, action: #selector(handlePaste)))
         if isJson {
-            row.addArrangedSubview(makeActionButton("Rapikan", primary: false, action: #selector(handleFormatJson)))
+            row.addArrangedSubview(makeActionButton("Format", primary: false, action: #selector(handleFormatJson)))
         }
-        row.addArrangedSubview(makeActionButton("Selesai", primary: true, action: #selector(handleApply)))
+        row.addArrangedSubview(makeActionButton("Done", primary: true, action: #selector(handleApply)))
 
         scroll.addSubview(row)
         NSLayoutConstraint.activate([
@@ -669,7 +669,7 @@ final class EditorViewController: UIViewController, UITextViewDelegate, UITextFi
         }
         guard !selected.isEmpty else { return }
         if selected.count > 300_000 {
-            showError("Pilih bagian lebih kecil untuk disalin.")
+            showError("Select a smaller portion to copy.")
             return
         }
         showError(nil)
@@ -720,7 +720,7 @@ final class EditorViewController: UIViewController, UITextViewDelegate, UITextFi
             DispatchQueue.main.async {
                 guard let self, let tv = self.textView, tv.text == original else { return }
                 guard let result else {
-                    self.showError("Format JSON gagal")
+                    self.showError("Failed to format JSON")
                     return
                 }
                 if result.hasPrefix("!") {

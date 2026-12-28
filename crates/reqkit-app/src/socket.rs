@@ -30,7 +30,7 @@ impl Socket {
     pub fn toggle(&mut self, url: String, network: crate::settings::Network) -> Result<(), String> {
         if self.link.take().is_some() {
             self.connected = false;
-            self.record("Terputus".into());
+            self.record("Disconnected".into());
             return Ok(());
         }
         let (tx, mut commands) = mpsc::channel::<String>(16);
@@ -64,7 +64,7 @@ impl Socket {
             })
         }).map_err(|e|e.to_string())?;
         self.link = Some((tx, rx));
-        self.record("Menyambungkan…".into());
+        self.record("Connecting…".into());
         Ok(())
     }
     #[cfg(test)]
@@ -78,14 +78,14 @@ impl Socket {
         }
         if let Some((tx, _)) = &self.link {
             if tx.try_send(payload.clone()).is_err() {
-                self.record("Pesan gagal masuk antrean".into());
+                self.record("Failed to queue message".into());
                 return;
             }
             let mut preview = payload.chars().take(4096).collect::<String>();
             if preview.len() < payload.len() {
                 preview.push('…')
             }
-            self.record(format!("KIRIM   {preview}"));
+            self.record(format!("SENT    {preview}"));
         }
     }
     pub fn poll(&mut self) {
@@ -96,21 +96,21 @@ impl Socket {
             match rx.try_recv() {
                 Ok(Ok(WsEvent::Connected)) => {
                     self.connected = true;
-                    self.record("Tersambung".into())
+                    self.record("Connected".into())
                 }
                 Ok(Ok(WsEvent::Text { text, truncated })) => self.record(format!(
-                    "MASUK   {text}{}",
+                    "RECV    {text}{}",
                     if truncated { "…" } else { "" }
                 )),
                 Ok(Ok(WsEvent::Binary { len, head })) => {
-                    self.record(format!("BINER   {len} B   {head:02x?}"))
+                    self.record(format!("BINARY  {len} B   {head:02x?}"))
                 }
-                Ok(Err(e)) => self.record(format!("Gagal · {e}")),
+                Ok(Err(e)) => self.record(format!("Failed · {e}")),
                 Err(mpsc::error::TryRecvError::Empty) => return,
                 _ => {
                     self.connected = false;
                     self.link = None;
-                    self.record("Terputus".into());
+                    self.record("Disconnected".into());
                     return;
                 }
             }

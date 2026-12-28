@@ -103,7 +103,7 @@ pub fn parse_endpoint(raw: &str) -> Result<Endpoint, String> {
     } else if scheme.eq_ignore_ascii_case("grpc") {
         false
     } else {
-        return Err("Skema URL gRPC harus grpc:// atau grpcs://".into());
+        return Err("gRPC URL scheme must be grpc:// or grpcs://".into());
     };
 
     let (authority_raw, path_raw) = match rest.split_once('/') {
@@ -119,20 +119,20 @@ pub fn parse_endpoint(raw: &str) -> Result<Endpoint, String> {
     let (host, port) = if let Some(inner) = authority_raw.strip_prefix('[') {
         let (h, after) = inner
             .split_once(']')
-            .ok_or("Format alamat IPv6 tidak valid.")?;
+            .ok_or("Invalid IPv6 address format.")?;
         let port = if let Some(p) = after.strip_prefix(':') {
-            p.parse::<u16>().map_err(|_| "Port gRPC tidak valid.")?
+            p.parse::<u16>().map_err(|_| "Invalid gRPC port.")?
         } else if after.is_empty() {
             default_port
         } else {
-            return Err("Format host:port gRPC tidak valid.".into());
+            return Err("Invalid gRPC host:port format.".into());
         };
         (h.to_owned(), port)
     } else if let Some((h, p)) = authority_raw.rsplit_once(':') {
         if h.is_empty() {
-            return Err("Host gRPC tidak boleh kosong.".into());
+            return Err("gRPC host cannot be empty.".into());
         }
-        let port = p.parse::<u16>().map_err(|_| "Port gRPC tidak valid.")?;
+        let port = p.parse::<u16>().map_err(|_| "Invalid gRPC port.")?;
         (h.to_owned(), port)
     } else {
         (authority_raw.to_owned(), default_port)
@@ -209,7 +209,7 @@ impl FrameDecoder {
             let len =
                 u32::from_be_bytes([self.buf[1], self.buf[2], self.buf[3], self.buf[4]]) as usize;
             if len > MAX_FRAME_BYTES {
-                return Err("Pesan gRPC melebihi batas 10 MiB.".into());
+                return Err("gRPC message exceeds the 10 MiB limit.".into());
             }
             if self.buf.len() < 5 + len {
                 break;
@@ -221,19 +221,19 @@ impl FrameDecoder {
                 1 => {
                     if !self.gzip {
                         return Err(
-                            "Kompresi pesan gRPC tidak didukung oleh header respons.".into()
+                            "gRPC message compression is not supported by response headers.".into()
                         );
                     }
                     let mut dec = GzDecoder::new(&raw[..]).take((MAX_FRAME_BYTES + 1) as u64);
                     let mut plain = Vec::new();
                     dec.read_to_end(&mut plain)
-                        .map_err(|e| format!("Gagal mendekompresi pesan gzip gRPC: {e}"))?;
+                        .map_err(|e| format!("Failed to decompress gzip gRPC message: {e}"))?;
                     if plain.len() > MAX_FRAME_BYTES {
-                        return Err("Pesan gRPC terdekompresi melebihi batas 10 MiB.".into());
+                        return Err("Decompressed gRPC message exceeds the 10 MiB limit.".into());
                     }
                     plain
                 }
-                flag => return Err(format!("Flag kompresi gRPC tidak dikenal: {flag}")),
+                flag => return Err(format!("Unknown gRPC compression flag: {flag}")),
             };
             out.push(msg);
         }
@@ -317,7 +317,7 @@ impl Schema {
         }
         methods.sort_by(|a, b| a.full_path.cmp(&b.full_path));
         if methods.is_empty() {
-            return Err("Skema tidak memiliki service/method gRPC.".into());
+            return Err("Schema contains no gRPC services or methods.".into());
         }
         Ok(Self {
             pool,
@@ -344,16 +344,16 @@ impl Schema {
         compiler.include_source_info(false);
         compiler
             .open_file(&clean_name)
-            .map_err(|e| format!("Gagal mengompilasi .proto: {e}"))?;
+            .map_err(|e| format!("Failed to compile .proto: {e}"))?;
         let fds = compiler.file_descriptor_set();
         let pool = DescriptorPool::from_file_descriptor_set(fds)
-            .map_err(|e| format!("Skema protobuf tidak valid: {e}"))?;
+            .map_err(|e| format!("Invalid protobuf schema: {e}"))?;
         Self::from_pool(pool, format!("Proto · {clean_name}"))
     }
 
     pub fn from_descriptor_or_proto(name: &str, bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > MAX_FRAME_BYTES {
-            return Err("Ukuran file skema melebihi 10 MiB.".into());
+            return Err("Schema file exceeds 10 MiB.".into());
         }
         let lower = name.to_lowercase();
         if !lower.ends_with(".proto")
@@ -364,7 +364,7 @@ impl Schema {
             return Self::from_pool(pool, format!("Descriptor · {name}"));
         }
         let text = std::str::from_utf8(bytes)
-            .map_err(|_| "File bukan .proto UTF-8 atau FileDescriptorSet biner yang valid.")?;
+            .map_err(|_| "File is not a valid UTF-8 .proto or binary FileDescriptorSet.")?;
         Self::from_proto_source(name, text)
     }
 
@@ -373,14 +373,14 @@ impl Schema {
         let mut files = Vec::new();
         for raw in raw_protos {
             let fdp = FileDescriptorProto::decode(raw.as_slice())
-                .map_err(|e| format!("Descriptor reflection tidak valid: {e}"))?;
+                .map_err(|e| format!("Invalid reflection descriptor: {e}"))?;
             let key = fdp.name.clone().unwrap_or_default();
             if seen.insert(key) {
                 files.push(fdp);
             }
         }
         let pool = DescriptorPool::from_file_descriptor_set(FileDescriptorSet { file: files })
-            .map_err(|e| format!("Gagal menyusun DescriptorPool: {e}"))?;
+            .map_err(|e| format!("Failed to build DescriptorPool: {e}"))?;
         Self::from_pool(pool, format!("Reflection · {host}"))
     }
 
@@ -419,15 +419,15 @@ pub fn save_cached_schema(
     };
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Gagal membuat folder skema gRPC: {e}"))?;
+            .map_err(|e| format!("Failed to create gRPC schema folder: {e}"))?;
     }
     let bytes = schema.pool.encode_to_vec();
     let tmp = path.with_extension("binpb.tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("Gagal menyimpan skema gRPC: {e}"))?;
+    std::fs::write(&tmp, bytes).map_err(|e| format!("Failed to save gRPC schema: {e}"))?;
     if path.exists() {
         let _ = std::fs::remove_file(&path);
     }
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Gagal menyimpan skema gRPC: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to save gRPC schema: {e}"))?;
     Ok(())
 }
 
@@ -466,22 +466,22 @@ pub fn encode_json(desc: &MessageDescriptor, json_text: &str) -> Result<Vec<u8>,
     };
     let mut de = serde_json::Deserializer::from_str(input);
     let msg = DynamicMessage::deserialize(desc.clone(), &mut de)
-        .map_err(|e| format!("Payload JSON tidak sesuai skema {}: {e}", desc.full_name()))?;
+        .map_err(|e| format!("JSON payload does not match schema {}: {e}", desc.full_name()))?;
     de.end()
-        .map_err(|e| format!("Format JSON tidak valid: {e}"))?;
+        .map_err(|e| format!("Invalid JSON format: {e}"))?;
     Ok(msg.encode_to_vec())
 }
 
 pub fn decode_json(desc: &MessageDescriptor, bytes: &[u8]) -> Result<String, String> {
     let msg = DynamicMessage::decode(desc.clone(), bytes)
-        .map_err(|e| format!("Gagal mendekode protobuf {}: {e}", desc.full_name()))?;
+        .map_err(|e| format!("Failed to decode protobuf {}: {e}", desc.full_name()))?;
     let mut out = Vec::new();
     let mut ser = serde_json::Serializer::pretty(&mut out);
     let opts = SerializeOptions::new()
         .stringify_64_bit_integers(false)
         .skip_default_fields(false);
     msg.serialize_with_options(&mut ser, &opts)
-        .map_err(|e| format!("Gagal memformat JSON respons: {e}"))?;
+        .map_err(|e| format!("Failed to format response JSON: {e}"))?;
     String::from_utf8(out).map_err(|e| e.to_string())
 }
 
@@ -636,7 +636,7 @@ impl GrpcState {
             }
         }
         self.status_note = format!(
-            "{} · {} method siap",
+            "{} · {} methods ready",
             schema.source_label,
             schema.methods.len()
         );
@@ -673,7 +673,7 @@ impl GrpcState {
             })
             .map_err(|e| e.to_string())?;
         self.reflecting = Some(rx);
-        self.status_note = "Memuat skema via Server Reflection…".into();
+        self.status_note = "Loading schema via Server Reflection…".into();
         Ok(())
     }
 
@@ -686,17 +686,17 @@ impl GrpcState {
         let schema = self
             .schema
             .as_ref()
-            .ok_or("Muat skema dulu lewat tombol Reflection atau Muat .proto.")?;
+            .ok_or("Load a schema first using Reflection or Load .proto.")?;
         let (url, body, meta) = CallMeta::from_request(&request, env.as_ref());
         let endpoint = parse_endpoint(&url)?;
         let method_path = endpoint
             .method_path
             .clone()
             .or_else(|| (!self.selected_method.is_empty()).then(|| self.selected_method.clone()))
-            .ok_or("Pilih service dan method gRPC terlebih dahulu.")?;
+            .ok_or("Select a gRPC service and method first.")?;
         let method = schema
             .find_method(&method_path)
-            .ok_or_else(|| format!("Method {method_path} tidak ditemukan di skema."))?;
+            .ok_or_else(|| format!("Method {method_path} not found in schema."))?;
         let payload = encode_json(&method.input(), &body)?;
         let network = settings.network;
         let output_desc = method.output();
@@ -725,23 +725,23 @@ impl GrpcState {
         network: Network,
     ) -> Result<(), String> {
         if self.stream.take().is_some() {
-            self.push_log(StreamLogKind::Info, "Stream ditutup oleh klien.".into());
+            self.push_log(StreamLogKind::Info, "Stream closed by client.".into());
             return Ok(());
         }
         let schema = self
             .schema
             .as_ref()
-            .ok_or("Muat skema dulu lewat tombol Reflection atau Muat .proto.")?;
+            .ok_or("Load a schema first using Reflection or Load .proto.")?;
         let (url, body, meta) = CallMeta::from_request(&request, env.as_ref());
         let endpoint = parse_endpoint(&url)?;
         let method_path = endpoint
             .method_path
             .clone()
             .or_else(|| (!self.selected_method.is_empty()).then(|| self.selected_method.clone()))
-            .ok_or("Pilih service dan method gRPC terlebih dahulu.")?;
+            .ok_or("Select a gRPC service and method first.")?;
         let method = schema
             .find_method(&method_path)
-            .ok_or_else(|| format!("Method {method_path} tidak ditemukan di skema."))?;
+            .ok_or_else(|| format!("Method {method_path} not found in schema."))?;
         let kind = match (method.is_client_streaming(), method.is_server_streaming()) {
             (false, false) => RpcKind::Unary,
             (false, true) => RpcKind::ServerStreaming,
@@ -785,7 +785,7 @@ impl GrpcState {
 
         self.stream_headers.clear();
         self.stream_trailers.clear();
-        self.push_log(StreamLogKind::Info, format!("Membuka {}…", kind.label()));
+        self.push_log(StreamLogKind::Info, format!("Opening {}…", kind.label()));
         if initial_for_log {
             let sent_preview = if self.stream_input.trim().is_empty() {
                 if request.body.trim().is_empty() {
@@ -812,13 +812,13 @@ impl GrpcState {
 
     pub fn send_stream_message(&mut self) -> Result<(), String> {
         let Some(stream) = &mut self.stream else {
-            return Err("Stream belum dibuka.".into());
+            return Err("Stream is not open.".into());
         };
         if !stream.kind.client_streaming() {
-            return Err("Method ini tidak menerima pesan lanjutan dari klien.".into());
+            return Err("This method does not accept additional client messages.".into());
         }
         if stream.half_closed {
-            return Err("Sisi kirim klien sudah ditutup.".into());
+            return Err("Client send side is already closed.".into());
         }
         let text = if self.stream_input.trim().is_empty() {
             "{}".to_owned()
@@ -827,10 +827,10 @@ impl GrpcState {
         };
         let encoded = encode_json(&stream.input_desc, &text)?;
         let Some(tx) = &stream.tx else {
-            return Err("Saluran kirim sudah ditutup.".into());
+            return Err("Send channel is closed.".into());
         };
         tx.try_send(StreamCommand::Send(encoded))
-            .map_err(|_| "Antrean kirim penuh atau stream sudah berakhir.")?;
+            .map_err(|_| "Send queue is full or stream has ended.")?;
         self.push_log(StreamLogKind::Sent, text);
         Ok(())
     }
@@ -845,7 +845,7 @@ impl GrpcState {
             stream.half_closed = true;
             self.push_log(
                 StreamLogKind::Info,
-                "Sisi kirim ditutup (half-close). Menunggu respons akhir server…".into(),
+                "Client send side closed (half-close). Waiting for final server response…".into(),
             );
         }
     }
@@ -860,13 +860,13 @@ impl GrpcState {
                 }
                 Ok(Err(e)) => {
                     self.reflecting = None;
-                    self.status_note = format!("Reflection gagal · {e}");
+                    self.status_note = format!("Reflection failed · {e}");
                     error_msg = Some(e);
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.reflecting = None;
-                    self.status_note = "Tugas Reflection berhenti.".into();
+                    self.status_note = "Reflection task stopped.".into();
                 }
             }
         }
@@ -893,9 +893,9 @@ impl GrpcState {
                     } => {
                         self.stream_trailers = trailers;
                         let label = if message.is_empty() {
-                            format!("Selesai · {code} {}", status_name(code))
+                            format!("Done · {code} {}", status_name(code))
                         } else {
-                            format!("Selesai · {code} {} · {message}", status_name(code))
+                            format!("Done · {code} {} · {message}", status_name(code))
                         };
                         drained.push((
                             if code == 0 {
@@ -908,7 +908,7 @@ impl GrpcState {
                         ended = true;
                     }
                     StreamEvent::Error(e) => {
-                        drained.push((StreamLogKind::Error, format!("Gagal · {e}")));
+                        drained.push((StreamLogKind::Error, format!("Failed · {e}")));
                         ended = true;
                     }
                 }

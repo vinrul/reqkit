@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
         try {
             startActivityForResult(intent, PICK_FILE);
         } catch (ActivityNotFoundException e) {
-            finishPick("Pemilih file tidak tersedia.", null, null);
+            finishPick("File picker is unavailable.", null, null);
         }
     }
 
@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!"content".equals(uri.getScheme())) {
-            finishPick("Sumber file tidak didukung.", null, null);
+            finishPick("Unsupported file source.", null, null);
             return;
         }
         new Thread(() -> {
@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
                     byte[] chunk = new byte[32768];
                     for (int n; (n = stream.read(chunk)) != -1; ) {
                         if (out.size() + n > MAX_BYTES) {
-                            finishPick("Ukuran file melebihi 10 MiB.", null, null);
+                            finishPick("File size exceeds 10 MiB.", null, null);
                             return;
                         }
                         out.write(chunk, 0, n);
@@ -146,7 +146,7 @@ public final class MainActivity extends Activity {
                     finishPick(name, type == null ? "application/octet-stream" : type, out.toByteArray());
                 }
             } catch (IOException | RuntimeException e) {
-                finishPick("File tidak bisa dibaca. Silakan pilih ulang.", null, null);
+                finishPick("Unable to read file. Please select it again.", null, null);
             }
         }, "reqkit-document").start();
     }
@@ -412,8 +412,8 @@ public final class MainActivity extends Activity {
 
         addActionButton(bar, "Undo", () -> field.onTextContextMenuItem(android.R.id.undo));
         addActionButton(bar, "Redo", () -> field.onTextContextMenuItem(android.R.id.redo));
-        addActionButton(bar, "Pilih semua", field::selectAll);
-        addActionButton(bar, "Salin", () -> {
+        addActionButton(bar, "Select all", field::selectAll);
+        addActionButton(bar, "Copy", () -> {
             int a = field.getSelectionStart();
             int b = field.getSelectionEnd();
             if (a == b) {
@@ -424,7 +424,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (Math.abs(b - a) > 300000) {
-                Toast.makeText(this, "Pilih bagian lebih kecil untuk disalin.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Select a smaller portion to copy.", Toast.LENGTH_SHORT).show();
                 return;
             }
             String value = field.getText().subSequence(Math.min(a, b), Math.max(a, b)).toString();
@@ -436,13 +436,13 @@ public final class MainActivity extends Activity {
             }
             canvas.clip.setPrimaryClip(clipData);
             if (Build.VERSION.SDK_INT < 33) {
-                Toast.makeText(this, "Disalin", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
             }
         });
-        addActionButton(bar, "Tempel", () -> field.onTextContextMenuItem(android.R.id.pasteAsPlainText));
+        addActionButton(bar, "Paste", () -> field.onTextContextMenuItem(android.R.id.pasteAsPlainText));
 
         if (isJson) {
-            addActionButton(bar, "Rapikan", () -> {
+            addActionButton(bar, "Format", () -> {
                 String original = field.getText().toString();
                 new Thread(() -> {
                     String formatted = formatJson(original);
@@ -451,7 +451,7 @@ public final class MainActivity extends Activity {
                             return;
                         }
                         if (formatted == null || formatted.startsWith("!")) {
-                            String msg = formatted == null ? "Format JSON gagal" : formatted.substring(1);
+                            String msg = formatted == null ? "Failed to format JSON" : formatted.substring(1);
                             Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                             return;
                         }
@@ -475,8 +475,8 @@ public final class MainActivity extends Activity {
         title.setText(data.optString("hint").split("\n")[0]);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
-        addActionButton(bar, "Batal", this::closeEditor);
-        addActionButton(bar, "Selesai", apply);
+        addActionButton(bar, "Cancel", this::closeEditor);
+        addActionButton(bar, "Done", apply);
 
         HorizontalScrollView actions = new HorizontalScrollView(this);
         actions.setFillViewport(true);
